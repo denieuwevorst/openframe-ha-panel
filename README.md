@@ -1,0 +1,142 @@
+# OpenFrame Home Assistant panel
+
+A native, lightweight Home Assistant WebSocket dashboard for the O2 Joggler /
+OpenFrame 800x480 touchscreen. It is an OpenFrame Sprite app written in C, using
+Sprite's Mesa-free SDL2 stack through Xwayland. It does not use Chromium, Electron,
+WebKit, a browser kiosk, ESPHome, or an ESPHome device emulator.
+
+Version 1 displays JSON-selected weather, light, information, and media-player
+entities. It subscribes to Home Assistant `state_changed` events, fetches initial
+states, toggles lights, starts/pauses media, and changes media volume. It reconnects
+automatically and shows connection, authentication, and command errors on screen.
+
+## Architecture
+
+```text
+Home Assistant <==WSS==> libwebsockets --> protocol/model state --> SDL software UI
+                                   ^             |
+                                   |             +--> call_service commands
+                      Sprite app sandbox (192 MiB cap)
+                      HOME: /var/lib/sprite-apps/home-assistant
+```
+
+- `src/ha.c`: persistent HA WebSocket session, authentication, reconnect, initial
+  state fetch, state subscription, and outbound command queue.
+- `src/protocol.c` and `src/model.c`: HA JSON protocol decoding and entity state.
+- `src/json.c`: small internal JSON parser; no Jansson or browser runtime.
+- `src/ui.c`: fixed 800x480 software-rendered touchscreen and controls.
+- `src/config.c`: strict local dashboard configuration parsing.
+- `sprite/home-assistant.app`: the Sprite launcher and sandbox manifest.
+- `scripts/configure.sh`: installs configuration and token into Sprite's private
+  per-app state directory with restrictive permissions.
+- `scripts/package.sh`: creates an i386 installable `ofapp-home-assistant` package.
+
+On the target, Sprite supplies SDL2 at `/opt/sprite/lib` and starts the app with
+`SDL_VIDEODRIVER=x11`. The package deliberately does not depend on Debian SDL2, so
+installation cannot pull Mesa onto the OpenFrame.
+
+## Requirements
+
+- Debian Trixie OpenFrame image with `openframe-sprite`
+- O2 Joggler/OpenFrame 1 or another Sprite device at 800x480
+- Home Assistant reachable over `ws://` or `wss://`
+- A Home Assistant long-lived access token
+
+Use a valid certificate for `wss://`; certificate verification is intentionally
+enabled. Plain `ws://` is useful only on a trusted local network.
+
+## Configure Home Assistant and the dashboard
+
+1. In Home Assistant, open your user profile, create a **Long-lived access token**,
+   and keep it private.
+2. Install the package as described below.
+3. Copy and edit the example as the normal `of` user:
+
+```sh
+cp /usr/share/ofapp-home-assistant/dashboard.example.json ~/ha-dashboard.json
+editor ~/ha-dashboard.json
+```
+
+The URL is HA's WebSocket endpoint, normally
+`wss://homeassistant.local:8123/api/websocket` or `ws://<HA-address>:8123/api/websocket`.
+Edit the cards and entity IDs for your installation. Supported card types are:
+
+| `type` | `entity` domain | Display/control |
+|---|---|---|
+| `weather` | `weather` | condition, temperature, humidity |
+| `light` | `light` | state and tap-to-toggle |
+| `media_player` | `media_player` | title, volume minus/plus, play/pause |
+| `info` | any readable entity | state plus optional configured `unit` |
+
+The fixed layout accepts at most 2 weather, 4 light, 3 information, and 1 media
+player card. Entity IDs must be unique.
+
+The token is **not** part of `ha-dashboard.json`. Install the local configuration
+and token into the sandboxed Sprite app state:
+
+```sh
+sudo openframe-ha-panel-configure ~/ha-dashboard.json
+```
+
+The command checks the JSON, prompts for the token without echoing it, and writes
+both `$HOME/config.json` and `$HOME/token` as the Sprite DynamicUser with mode
+`0600`. Close and reopen the Home Assistant tile after configuration. A token is
+never written to this repository or to a world-readable `/boot` settings file.
+
+## Build and test
+
+The OpenFrame is i386, so build the package in an i386 Debian Trixie chroot/container
+or matching OpenFrame build environment:
+
+```sh
+sudo apt update
+sudo apt install --no-install-recommends \
+  build-essential pkg-config libsdl2-dev libwebsockets-dev
+make test
+make check
+make package VERSION=1.0.0
+```
+
+`make test` runs the parser, configuration, HA message, and entity-model tests.
+`make check` also builds the native client and validates the sample configuration
+without opening a display. The package command writes:
+
+```text
+dist/ofapp-home-assistant_1.0.0_i386.deb
+```
+
+The build host's `libsdl2-dev` is a build dependency only. `scripts/package.sh`
+removes SDL2 from generated runtime dependencies and requires the Mesa-free
+`openframe-sprite` package instead.
+
+## Install on an OpenFrame
+
+Transfer the i386 package to the OpenFrame, then run:
+
+```sh
+sudo apt install ./ofapp-home-assistant_1.0.0_i386.deb
+sudo openframe-ha-panel-configure /usr/share/ofapp-home-assistant/dashboard.example.json
+```
+
+Replace the sample path with the edited `~/ha-dashboard.json` in the second command.
+Open **Home Assistant** from Sprite's home screen. To make it the dedicated display,
+touch and hold its tile and select **Open at startup**.
+
+For live diagnostics:
+
+```sh
+sudo journalctl -u sprite-app-home-assistant.service -f
+```
+
+If HA is unreachable, the panel keeps its last state and retries every five seconds.
+Authentication failure, token permissions, connection errors, and rejected service
+calls are shown in the header and written to the service journal.
+
+## Validation limits
+
+Automated checks cover the internal JSON parser, config constraints, HA handshake
+message shapes, service payloads, initial `get_states` results, and
+`state_changed` updates. Actual touchscreen calibration, Xwayland presentation,
+TLS trust, LAN performance, Atom CPU use, and Home Assistant service behavior must
+be validated on an OpenFrame and against the intended HA server. The CI build is a
+compile check, not a substitute for that hardware test.

@@ -1,0 +1,38 @@
+{
+  "url": "wss://homeassistant.local:8123/api/websocket",
+  "token_file": "token",
+  "cards": [
+    {
+      "type": "weather",
+      "entity": "weather.home",
+      "label": "Home"
+    },
+    {
+      "type": "light",
+      "entity": "light.living_room",
+      "label": "Living room"
+    },
+    {
+      "type": "light",
+      "entity": "light.kitchen",
+      "label": "Kitchen"
+    },
+    {
+      "type": "info",
+      "entity": "sensor.house_power",
+      "label": "House power",
+      "unit": "W"
+    },
+    {
+      "type": "info",
+      "entity": "sensor.living_room_temperature",
+      "label": "Indoor",
+      "unit": "C"
+    },
+    {
+      "type": "media_player",
+      "entity": "media_player.living_room",
+      "label": "Media"
+    }
+  ]
+}

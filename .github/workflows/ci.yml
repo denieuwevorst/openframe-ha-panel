@@ -1,0 +1,23 @@
+name: C client checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libsdl2-dev libwebsockets-dev
+      - name: Test core and build client
+        run: make test check
+      - name: Check Sprite manifest
+        run: scripts/check-manifest.sh
