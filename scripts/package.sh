@@ -41,7 +41,7 @@ DEPS=$(
 		awk -F, '{
 			for (i = 1; i <= NF; i++) {
 				gsub(/^[[:space:]]+|[[:space:]]+$/, "", $i)
-				if ($i !~ /^libsdl2-([[:space:](]|$)/) {
+				if ($i !~ /^libsdl2-/) {
 					if (out != "") out = out ", "
 					out = out $i
 				}

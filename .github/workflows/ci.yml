@@ -38,6 +38,13 @@ jobs:
                 build-essential dpkg-dev pkg-config libsdl2-dev libwebsockets-dev
               ./scripts/package.sh 1.0.0
             '
+      - name: Verify i386 package metadata
+        run: |
+          DEB=$(echo dist/*.deb)
+          test "$(dpkg-deb -f "$DEB" Architecture)" = i386
+          DEPS=$(dpkg-deb -f "$DEB" Depends)
+          echo "$DEPS"
+          ! echo "$DEPS" | grep -q 'libsdl2-'
       - uses: actions/upload-artifact@v4
         with:
           name: ofapp-home-assistant-i386
