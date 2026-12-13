@@ -6,6 +6,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,8 +25,11 @@ static void set_status(HaClient *client, const char *status) {
 	client->dirty = true;
 }
 
-static void set_error(HaClient *client, const char *format, const char *detail) {
-	snprintf(client->last_error, sizeof client->last_error, format, detail);
+static void set_error(HaClient *client, const char *format, ...) {
+	va_list arguments;
+	va_start(arguments, format);
+	vsnprintf(client->last_error, sizeof client->last_error, format, arguments);
+	va_end(arguments);
 	fprintf(stderr, "%s\n", client->last_error);
 	fflush(stderr);
 	client->dirty = true;
@@ -65,7 +69,8 @@ static bool parse_websocket_url(HaClient *client, char *error, size_t error_size
 		if (close[1] == ':')
 			port_text = close + 2;
 		*close = '\0';
-		snprintf(client->host, sizeof client->host, "%s", endpoint + 1);
+		snprintf(client->host, sizeof client->host, "%.*s",
+		         (int)sizeof(client->host) - 1, endpoint + 1);
 	} else {
 		char *colon = strrchr(endpoint, ':');
 		if (colon) {
@@ -76,7 +81,8 @@ static bool parse_websocket_url(HaClient *client, char *error, size_t error_size
 			*colon = '\0';
 			port_text = colon + 1;
 		}
-		snprintf(client->host, sizeof client->host, "%s", endpoint);
+		snprintf(client->host, sizeof client->host, "%.*s",
+		         (int)sizeof(client->host) - 1, endpoint);
 	}
 	if (port_text) {
 		char *end;
@@ -271,8 +277,15 @@ static int websocket_callback(struct lws *socket, enum lws_callback_reasons reas
 		return 0;
 	switch (reason) {
 	case LWS_CALLBACK_CLIENT_CONNECTION_ERROR:
-		set_error(client, "Connection failed: %s",
-		          input && length ? (const char *)input : "network unavailable");
+		{
+			char reason[256];
+			const char *text = input && length ? (const char *)input : "network unavailable";
+			size_t available = input && length ? length : strlen(text);
+			snprintf(reason, sizeof reason, "%.*s",
+			         (int)(available < sizeof reason - 1 ? available : sizeof reason - 1),
+			         text);
+			set_error(client, "Connection failed: %s", reason);
+		}
 		schedule_retry(client);
 		break;
 	case LWS_CALLBACK_CLIENT_ESTABLISHED:
@@ -434,7 +447,8 @@ const char *ha_status(const HaClient *client) {
 	if (!client)
 		return "Not initialized";
 	if (client->last_error[0]) {
-		snprintf(status, sizeof status, "%s - %s", client->status, client->last_error);
+		snprintf(status, sizeof status, "%.63s - %.253s",
+		         client->status, client->last_error);
 		return status;
 	}
 	return client->status;
