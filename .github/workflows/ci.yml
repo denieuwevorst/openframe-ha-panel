@@ -1,0 +1,52 @@
+name: C client checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libsdl2-dev libwebsockets-dev
+      - name: Test core and build client
+        run: make test check
+      - name: Check Sprite manifest
+        run: scripts/check-manifest.sh
+
+  package-i386:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build i386 Debian package
+        run: |
+          docker run --rm --platform linux/386 \
+            -v "$PWD:/src" -w /src \
+            i386/debian:trixie-slim \
+            sh -eu -c '
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                build-essential dpkg-dev pkg-config libsdl2-dev libwebsockets-dev
+              ./scripts/package.sh 1.0.0
+            '
+      - name: Verify i386 package metadata
+        run: |
+          DEB=$(echo dist/*.deb)
+          test "$(dpkg-deb -f "$DEB" Architecture)" = i386
+          DEPS=$(dpkg-deb -f "$DEB" Depends)
+          echo "$DEPS"
+          ! echo "$DEPS" | grep -q 'libsdl2-'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ofapp-home-assistant-i386
+          path: dist/*.deb
+          if-no-files-found: error
