@@ -302,14 +302,14 @@ static void render_tile(DashboardUi *ui, DashboardCard *card, size_t card_index,
 		return;
 	}
 	if (card->type == CARD_MEDIA_PLAYER) {
-		draw_music_note(ui, rect.x + 39, rect.y + 12, accent);
+		draw_music_note(ui, rect.x + rect.w / 2 - 20, rect.y + 12, accent);
 		text_centered(ui->renderer, rect, rect.y + 52, display_name(card), 1, TEXT);
 		int volume = card->volume_level >= 0 ? (int)(card->volume_level * 100 + 0.5) : 0;
 		char state[24];
 		snprintf(state, sizeof state, "%d%%", volume);
 		text_centered(ui->renderer, rect, rect.y + 65, state, 1, MUTED);
 		if (card->slider) {
-			SDL_Rect play = { rect.x + 45, rect.y + 76, 30, 25 };
+			SDL_Rect play = { rect.x + rect.w / 2 - 15, rect.y + 76, 30, 25 };
 			SDL_Rect rail = { rect.x + 14, rect.y + 98, rect.w - 28, 6 };
 			SDL_Rect touch = { rail.x, rail.y - 8, rail.w, rail.h + 16 };
 			render_button(ui, play, ">", accent);
@@ -553,14 +553,27 @@ void ui_render(DashboardUi *ui) {
 		if (ui->config->cards[i].type != CARD_WEATHER && control_count < 8)
 			control_indices[control_count++] = i;
 	const int tile_width = 120, tile_height = 110, gap_x = 9, gap_y = 10;
+	int column = 0, row = 0;
 	for (size_t i = 0; i < control_count; i++) {
-		int column = (int)i % 3;
-		int row = (int)i / 3;
+		const DashboardCard *card = &ui->config->cards[control_indices[i]];
+		int columns = card->slider ? 3 : 1;
+		if (column + columns > 3) {
+			column = 0;
+			row++;
+		}
+		if (row >= 3)
+			break;
+		int width = tile_width * columns + gap_x * (columns - 1);
 		SDL_Rect tile = { 410 + column * (tile_width + gap_x),
 		                  52 + row * (tile_height + gap_y),
-		                  tile_width, tile_height };
+		                  width, tile_height };
 		render_tile(ui, &ui->config->cards[control_indices[i]],
 		            control_indices[i], tile);
+		column += columns;
+		if (column == 3) {
+			column = 0;
+			row++;
+		}
 	}
 	if (!control_count) {
 		SDL_Rect empty = { 410, 52, 378, 230 };

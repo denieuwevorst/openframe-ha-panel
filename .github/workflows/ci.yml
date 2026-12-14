@@ -36,7 +36,7 @@ jobs:
               apt-get update
               apt-get install -y --no-install-recommends \
                 build-essential dpkg-dev pkg-config libsdl2-dev libwebsockets-dev
-              ./scripts/package.sh 1.1.0
+              ./scripts/package.sh 1.1.1
             '
       - name: Verify i386 package metadata
         run: |

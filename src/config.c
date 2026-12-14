@@ -211,22 +211,29 @@ bool config_load(const char *path, DashboardConfig *config, char *error, size_t 
 			}
 		}
 		config->card_count = cards->as.array.count;
-		size_t weather_count = 0, light_count = 0, tile_count = 0, media_count = 0;
+		size_t weather_count = 0, control_slots = 0, media_count = 0;
 		for (size_t i = 0; i < config->card_count; i++) {
 			switch (config->cards[i].type) {
 			case CARD_WEATHER: weather_count++; break;
-			case CARD_LIGHT: light_count++; break;
+			case CARD_LIGHT:
+				control_slots += config->cards[i].slider ? 3 : 1;
+				break;
 			case CARD_INFO:
 			case CARD_NUMBER:
 			case CARD_SWITCH:
-			case CARD_SELECT: tile_count++; break;
-			case CARD_MEDIA_PLAYER: media_count++; break;
+			case CARD_SELECT:
+				control_slots += config->cards[i].slider ? 3 : 1;
+				break;
+			case CARD_MEDIA_PLAYER:
+				media_count++;
+				control_slots += config->cards[i].slider ? 3 : 1;
+				break;
 			}
 		}
-		if (weather_count > 2 || light_count + media_count + tile_count > 8 ||
+		if (weather_count > 2 || control_slots > 9 ||
 		    media_count > 1) {
 			set_error(error, error_size,
-			          "layout supports at most 2 weather, 8 control/info cards, and 1 media_player card");
+			          "layout supports at most 2 weather cards, 9 control tiles, and 1 media_player card");
 			goto done;
 		}
 		ok = true;

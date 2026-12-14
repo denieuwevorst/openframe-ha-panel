@@ -72,10 +72,10 @@ Edit the cards and entity IDs for your installation. Supported card types are:
 | `select` | `select` | tap to cycle through its available options |
 
 Set `"control": "slider"` on a light or media-player card to replace its buttons
-with a drag slider. Lights use tap-to-toggle above the brightness slider; media
-players keep play/pause above the volume slider. The fixed layout accepts at most
-2 weather cards, 8 control/information cards, and 1 media player overall. Entity
-IDs must be unique.
+with a drag slider. Slider cards span the full three-tile control row. Lights
+use tap-to-toggle above the brightness slider; media players keep play/pause
+above the volume slider. The fixed layout accepts at most 2 weather cards,
+9 control-tile slots, and 1 media player overall. Entity IDs must be unique.
 
 The token is **not** part of `ha-dashboard.json`. Install the local configuration
 and token into the sandboxed Sprite app state:
@@ -100,7 +100,7 @@ sudo apt install --no-install-recommends \
   build-essential pkg-config libsdl2-dev libwebsockets-dev
 make test
 make check
-make package VERSION=1.1.0
+make package VERSION=1.1.1
 ```
 
 `make test` runs the parser, configuration, HA message, and entity-model tests.
@@ -108,7 +108,7 @@ make package VERSION=1.1.0
 without opening a display. The package command writes:
 
 ```text
-dist/ofapp-home-assistant_1.1.0_i386.deb
+dist/ofapp-home-assistant_1.1.1_i386.deb
 ```
 
 The build host's `libsdl2-dev` is a build dependency only. `scripts/package.sh`
@@ -120,7 +120,7 @@ removes SDL2 from generated runtime dependencies and requires the Mesa-free
 Transfer the i386 package to the OpenFrame, then run:
 
 ```sh
-sudo apt install ./ofapp-home-assistant_1.1.0_i386.deb
+sudo apt install ./ofapp-home-assistant_1.1.1_i386.deb
 sudo openframe-ha-panel-configure /usr/share/ofapp-home-assistant/dashboard.example.json
 ```
 
