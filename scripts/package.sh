@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-VERSION=${1:-1.2.0}
+VERSION=${1:-1.2.1}
 case "$VERSION" in
 	1.[0-9]*.[0-9]*) ;;
 	*) echo "VERSION must look like 1.2.3" >&2; exit 1 ;;

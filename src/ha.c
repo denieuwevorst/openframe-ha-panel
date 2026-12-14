@@ -510,6 +510,12 @@ bool ha_media_volume(HaClient *client, const DashboardCard *card, double volume)
 		volume = 0;
 	if (volume > 1)
 		volume = 1;
+	if (card && card->volume_entity[0]) {
+		double value = card->volume_minimum +
+			(card->volume_maximum - card->volume_minimum) * volume;
+		return call_service(client, "number", "set_value", card->volume_entity,
+		                    "value", value);
+	}
 	return card && call_service(client, "media_player", "volume_set", card->entity,
 	                            "volume_level", volume);
 }

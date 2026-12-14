@@ -19,6 +19,7 @@ typedef enum {
 typedef struct {
 	CardType type;
 	char entity[128];
+	char volume_entity[128];
 	char label[64];
 	char unit[16];
 	bool slider;
@@ -30,6 +31,8 @@ typedef struct {
 	double temperature;
 	char temperature_unit[8];
 	double volume_level;
+	double volume_minimum;
+	double volume_maximum;
 	double value;
 	double minimum;
 	double maximum;

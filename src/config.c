@@ -97,6 +97,18 @@ static bool parse_card(const Json *value, DashboardCard *card, char *error, size
 		return false;
 	if (!valid_entity_id(card->entity))
 		return set_error(error, error_size, "card entity must be a valid Home Assistant entity_id");
+	const char *volume_entity = json_string(json_object_get(value, "volume_entity"));
+	if (volume_entity) {
+		if (card->type != CARD_MEDIA_PLAYER || strncmp(volume_entity, "number.", 7))
+			return set_error(error, error_size,
+			                 "volume_entity is valid only for media_player cards and must be a number entity");
+		if (strlen(volume_entity) >= sizeof card->volume_entity)
+			return set_error(error, error_size, "volume_entity is too long");
+		snprintf(card->volume_entity, sizeof card->volume_entity, "%s", volume_entity);
+		card->slider = true;
+		card->volume_minimum = 0;
+		card->volume_maximum = 100;
+	}
 	if ((card->type == CARD_WEATHER && strncmp(card->entity, "weather.", 8)) ||
 	    (card->type == CARD_LIGHT && strncmp(card->entity, "light.", 6)) ||
 	    (card->type == CARD_MEDIA_PLAYER && strncmp(card->entity, "media_player.", 13)) ||
@@ -119,7 +131,8 @@ static bool parse_card(const Json *value, DashboardCard *card, char *error, size
 	if (control && strcmp(control, "slider") && strcmp(control, "buttons")) {
 		return set_error(error, error_size, "card control must be slider or buttons");
 	}
-	card->slider = (card->type == CARD_NUMBER) || (control && !strcmp(control, "slider"));
+	card->slider = card->volume_entity[0] || (card->type == CARD_NUMBER) ||
+		(control && !strcmp(control, "slider"));
 	card->configured = true;
 	return true;
 }

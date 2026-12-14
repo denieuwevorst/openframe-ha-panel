@@ -12,8 +12,34 @@ static void copy_value(char *output, size_t output_size, const char *value) {
 bool model_apply_state(DashboardConfig *config, const Json *state, bool live_update) {
 	const char *entity = json_string(json_object_get(state, "entity_id"));
 	DashboardCard *card = config_find_card_mutable(config, entity);
+	bool linked_updated = false;
+	if (entity) {
+		for (size_t i = 0; i < config->card_count; i++) {
+			DashboardCard *linked = &config->cards[i];
+			if (!linked->volume_entity[0] || strcmp(linked->volume_entity, entity))
+				continue;
+			if (!live_update && linked->live_update_seen)
+				continue;
+			const Json *attributes = json_object_get(state, "attributes");
+			linked->volume_minimum = json_number(json_object_get(attributes, "min"), 0);
+			linked->volume_maximum = json_number(json_object_get(attributes, "max"), 100);
+			const char *state_text = json_string(json_object_get(state, "state"));
+			char *end = NULL;
+			double value = state_text ? strtod(state_text, &end) : 0;
+			if (!state_text || end == state_text || *end ||
+			    linked->volume_maximum <= linked->volume_minimum)
+				continue;
+			linked->volume_level = (value - linked->volume_minimum) /
+				(linked->volume_maximum - linked->volume_minimum);
+			linked->volume_level = linked->volume_level < 0 ? 0 :
+			                     linked->volume_level > 1 ? 1 : linked->volume_level;
+			linked->available = true;
+			linked->live_update_seen = true;
+			linked_updated = true;
+		}
+	}
 	if (!card)
-		return false;
+		return linked_updated;
 	if (!live_update && card->live_update_seen)
 		return true;
 	if (live_update)
@@ -40,7 +66,8 @@ bool model_apply_state(DashboardConfig *config, const Json *state, bool live_upd
 	} else if (card->type == CARD_LIGHT) {
 		card->brightness = (int)json_number(json_object_get(attributes, "brightness"), -1.0);
 	} else if (card->type == CARD_MEDIA_PLAYER) {
-		card->volume_level = json_number(json_object_get(attributes, "volume_level"), -1.0);
+		if (!card->volume_entity[0])
+			card->volume_level = json_number(json_object_get(attributes, "volume_level"), -1.0);
 		if (card->volume_level > 1)
 			card->volume_level = 1;
 		card->muted = json_boolean(json_object_get(attributes, "is_volume_muted"), false);
