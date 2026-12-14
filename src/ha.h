@@ -51,7 +51,9 @@ typedef struct HaClient {
 	uint64_t last_activity_ms;
 	uint64_t ping_sent_ms;
 	uint64_t connection_started_ms;
+	uint64_t established_at_ms;
 	bool waiting_pong;
+	bool established;
 	bool close_requested;
 	bool dirty;
 } HaClient;

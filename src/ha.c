@@ -213,6 +213,7 @@ static void schedule_retry(HaClient *client) {
 	client->outgoing_count = 0;
 	client->receive_length = 0;
 	client->waiting_pong = false;
+	client->established = false;
 	client->close_requested = false;
 	client->next_retry_ms = monotonic_ms() + (uint64_t)client->config->reconnect_seconds * 1000;
 	set_status(client, "Reconnecting");
@@ -290,9 +291,13 @@ static int websocket_callback(struct lws *socket, enum lws_callback_reasons reas
 		break;
 	case LWS_CALLBACK_CLIENT_ESTABLISHED:
 		client->socket = socket;
+		client->established = true;
+		client->established_at_ms = monotonic_ms();
 		client->connection = HA_AUTHENTICATING;
-		client->last_activity_ms = monotonic_ms();
+		client->last_activity_ms = client->established_at_ms;
 		set_status(client, "Waiting for authentication");
+		fprintf(stderr, "WebSocket established; waiting for Home Assistant auth_required\n");
+		fflush(stderr);
 		lws_callback_on_writable(socket);
 		break;
 	case LWS_CALLBACK_CLIENT_RECEIVE:
@@ -413,12 +418,16 @@ void ha_service(HaClient *client) {
 			client->next_retry_ms = now + (uint64_t)client->config->reconnect_seconds * 1000;
 	}
 	if (client->socket && !client->close_requested) {
-		bool expired_auth = !ha_is_ready(client) &&
-		                    now - client->connection_started_ms > 15000;
+		bool expired_connect = !client->established &&
+		                       now - client->connection_started_ms > 60000;
+		bool expired_auth = client->established && !ha_is_ready(client) &&
+		                    now - client->established_at_ms > 30000;
 		bool expired_pong = client->waiting_pong &&
 		                    now - client->ping_sent_ms > 10000;
-		if (expired_auth || expired_pong) {
-			set_error(client, "Home Assistant connection timed out: %s", "reconnecting");
+		if (expired_connect || expired_auth || expired_pong) {
+			const char *stage = expired_connect ? "TCP/WebSocket handshake" :
+			                    expired_auth ? "Home Assistant authentication" : "heartbeat";
+			set_error(client, "%s timed out: %s", stage, "reconnecting");
 			client->close_requested = true;
 			lws_callback_on_writable(client->socket);
 		} else if (ha_is_ready(client) && !client->waiting_pong &&

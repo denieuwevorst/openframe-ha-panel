@@ -2,7 +2,7 @@ CC ?= gcc
 PKG_CONFIG ?= pkg-config
 CFLAGS ?= -O2
 CFLAGS += -std=c11 -Wall -Wextra -Werror -Wno-unused-parameter -march=atom
-CPPFLAGS += -D_GNU_SOURCE -DOFHA_VERSION=\"1.0.2\"
+CPPFLAGS += -D_GNU_SOURCE -DOFHA_VERSION=\"1.0.3\"
 LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2 libwebsockets) -lm
 SDL_CFLAGS := $(shell $(PKG_CONFIG) --cflags sdl2)
 LWS_CFLAGS := $(shell $(PKG_CONFIG) --cflags libwebsockets)
