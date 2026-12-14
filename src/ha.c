@@ -492,6 +492,15 @@ bool ha_light_set(HaClient *client, const DashboardCard *card, bool on) {
 	                            card->entity, NULL, 0);
 }
 
+bool ha_light_brightness(HaClient *client, const DashboardCard *card, double brightness) {
+	if (brightness < 0)
+		brightness = 0;
+	if (brightness > 255)
+		brightness = 255;
+	return card && call_service(client, "light", "turn_on", card->entity,
+	                            "brightness", brightness);
+}
+
 bool ha_media_toggle(HaClient *client, const DashboardCard *card) {
 	return card && call_service(client, "media_player", "media_play_pause", card->entity, NULL, 0);
 }
@@ -503,4 +512,23 @@ bool ha_media_volume(HaClient *client, const DashboardCard *card, double volume)
 		volume = 1;
 	return card && call_service(client, "media_player", "volume_set", card->entity,
 	                            "volume_level", volume);
+}
+
+bool ha_number_value(HaClient *client, const DashboardCard *card, double value) {
+	return card && call_service(client, "number", "set_value", card->entity, "value", value);
+}
+
+bool ha_switch_toggle(HaClient *client, const DashboardCard *card) {
+	return card && call_service(client, "switch", "toggle", card->entity, NULL, 0);
+}
+
+bool ha_select_option(HaClient *client, const DashboardCard *card, const char *option) {
+	if (!ha_is_ready(client) || !card || !option) {
+		set_error(client, "Cannot select option: %s", "not connected or option is invalid");
+		return false;
+	}
+	char message[1024];
+	size_t length = protocol_call_service_string(message, sizeof message, client->next_id++,
+		"select", "select_option", card->entity, "option", option);
+	return length < sizeof message && queue_message(client, message, length);
 }

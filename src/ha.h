@@ -67,7 +67,11 @@ bool ha_has_error(const HaClient *client);
 const char *ha_status(const HaClient *client);
 bool ha_light_toggle(HaClient *client, const DashboardCard *card);
 bool ha_light_set(HaClient *client, const DashboardCard *card, bool on);
+bool ha_light_brightness(HaClient *client, const DashboardCard *card, double brightness);
 bool ha_media_toggle(HaClient *client, const DashboardCard *card);
 bool ha_media_volume(HaClient *client, const DashboardCard *card, double volume);
+bool ha_number_value(HaClient *client, const DashboardCard *card, double value);
+bool ha_switch_toggle(HaClient *client, const DashboardCard *card);
+bool ha_select_option(HaClient *client, const DashboardCard *card, const char *option);
 
 #endif

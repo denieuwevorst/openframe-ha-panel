@@ -28,5 +28,9 @@ size_t protocol_ping(char *output, size_t size, int id);
 size_t protocol_call_service(char *output, size_t size, int id, const char *domain,
                              const char *service, const char *entity,
                              const char *numeric_field, double numeric_value);
+size_t protocol_call_service_string(char *output, size_t size, int id,
+                                    const char *domain, const char *service,
+                                    const char *entity, const char *field,
+                                    const char *value);
 
 #endif

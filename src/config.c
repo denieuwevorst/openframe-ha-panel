@@ -83,8 +83,15 @@ static bool parse_card(const Json *value, DashboardCard *card, char *error, size
 		card->type = CARD_MEDIA_PLAYER;
 	else if (!strcmp(type, "info"))
 		card->type = CARD_INFO;
+	else if (!strcmp(type, "number"))
+		card->type = CARD_NUMBER;
+	else if (!strcmp(type, "switch"))
+		card->type = CARD_SWITCH;
+	else if (!strcmp(type, "select"))
+		card->type = CARD_SELECT;
 	else
-		return set_error(error, error_size, "card type must be weather, light, media_player, or info");
+		return set_error(error, error_size,
+		                 "card type must be weather, light, media_player, info, number, switch, or select");
 	if (!copy_text(json_object_get(value, "entity"), card->entity, sizeof card->entity,
 	               "card entity", error, error_size))
 		return false;
@@ -92,8 +99,12 @@ static bool parse_card(const Json *value, DashboardCard *card, char *error, size
 		return set_error(error, error_size, "card entity must be a valid Home Assistant entity_id");
 	if ((card->type == CARD_WEATHER && strncmp(card->entity, "weather.", 8)) ||
 	    (card->type == CARD_LIGHT && strncmp(card->entity, "light.", 6)) ||
-	    (card->type == CARD_MEDIA_PLAYER && strncmp(card->entity, "media_player.", 13)))
-		return set_error(error, error_size, "weather, light, and media_player cards need matching entity domains");
+	    (card->type == CARD_MEDIA_PLAYER && strncmp(card->entity, "media_player.", 13)) ||
+	    (card->type == CARD_NUMBER && strncmp(card->entity, "number.", 7)) ||
+	    (card->type == CARD_SWITCH && strncmp(card->entity, "switch.", 7)) ||
+	    (card->type == CARD_SELECT && strncmp(card->entity, "select.", 7)))
+		return set_error(error, error_size,
+		                 "weather, light, media_player, number, switch, and select cards need matching entity domains");
 	const char *label = json_string(json_object_get(value, "label"));
 	if (label && strlen(label) >= sizeof card->label)
 		return set_error(error, error_size, "card label is too long");
@@ -104,6 +115,11 @@ static bool parse_card(const Json *value, DashboardCard *card, char *error, size
 			return set_error(error, error_size, "card unit is too long");
 		snprintf(card->unit, sizeof card->unit, "%s", unit);
 	}
+	const char *control = json_string(json_object_get(value, "control"));
+	if (control && strcmp(control, "slider") && strcmp(control, "buttons")) {
+		return set_error(error, error_size, "card control must be slider or buttons");
+	}
+	card->slider = (card->type == CARD_NUMBER) || (control && !strcmp(control, "slider"));
 	card->configured = true;
 	return true;
 }
@@ -195,18 +211,22 @@ bool config_load(const char *path, DashboardConfig *config, char *error, size_t 
 			}
 		}
 		config->card_count = cards->as.array.count;
-		size_t weather_count = 0, light_count = 0, info_count = 0, media_count = 0;
+		size_t weather_count = 0, light_count = 0, tile_count = 0, media_count = 0;
 		for (size_t i = 0; i < config->card_count; i++) {
 			switch (config->cards[i].type) {
 			case CARD_WEATHER: weather_count++; break;
 			case CARD_LIGHT: light_count++; break;
-			case CARD_INFO: info_count++; break;
+			case CARD_INFO:
+			case CARD_NUMBER:
+			case CARD_SWITCH:
+			case CARD_SELECT: tile_count++; break;
 			case CARD_MEDIA_PLAYER: media_count++; break;
 			}
 		}
-		if (weather_count > 2 || light_count > 4 || info_count > 3 || media_count > 1) {
+		if (weather_count > 2 || light_count + media_count + tile_count > 8 ||
+		    media_count > 1) {
 			set_error(error, error_size,
-			          "layout supports at most 2 weather, 4 light, 3 info, and 1 media_player cards");
+			          "layout supports at most 2 weather, 8 control/info cards, and 1 media_player card");
 			goto done;
 		}
 		ok = true;
@@ -240,6 +260,9 @@ const char *card_type_name(CardType type) {
 	case CARD_LIGHT: return "light";
 	case CARD_MEDIA_PLAYER: return "media_player";
 	case CARD_INFO: return "info";
+	case CARD_NUMBER: return "number";
+	case CARD_SWITCH: return "switch";
+	case CARD_SELECT: return "select";
 	}
 	return "unknown";
 }

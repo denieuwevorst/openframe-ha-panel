@@ -60,6 +60,9 @@ static void test_protocol_and_model(DashboardConfig *config) {
 	assert(protocol_call_service(output, sizeof output, 3, "media_player", "volume_set",
 	                             "media_player.living_room", "volume_level", 0.35) > 0);
 	assert(strstr(output, "\"volume_level\":0.350"));
+	assert(protocol_call_service_string(output, sizeof output, 4, "select",
+		"select_option", "select.zonepro_zone1_input", "option", "Optical") > 0);
+	assert(strstr(output, "\"option\":\"Optical\""));
 
 	char notice[128];
 	const char *initial =
@@ -69,7 +72,9 @@ static void test_protocol_and_model(DashboardConfig *config) {
 		"{\"entity_id\":\"light.kitchen\",\"state\":\"on\",\"attributes\":"
 		"{\"friendly_name\":\"Kitchen\",\"brightness\":180}},"
 		"{\"entity_id\":\"media_player.living_room\",\"state\":\"playing\",\"attributes\":"
-		"{\"media_title\":\"News\",\"media_artist\":\"Studio\",\"volume_level\":0.4}}]}";
+		"{\"media_title\":\"News\",\"media_artist\":\"Studio\",\"volume_level\":0.4}},"
+		"{\"entity_id\":\"sensor.living_room_temperature\",\"state\":\"21\",\"attributes\":"
+		"{\"min\":-10,\"max\":40,\"step\":0.5}}]}";
 	assert(protocol_decode(initial, config, 7, 6, notice, sizeof notice) == PROTOCOL_STATE_UPDATE);
 	DashboardCard *weather = config_find_card_mutable(config, "weather.home");
 	DashboardCard *light = config_find_card_mutable(config, "light.kitchen");

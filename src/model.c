@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void copy_value(char *output, size_t output_size, const char *value) {
@@ -49,6 +50,28 @@ bool model_apply_state(DashboardConfig *config, const Json *state, bool live_upd
 			snprintf(card->detail, sizeof card->detail, "%s - %s", title, artist);
 		else
 			copy_value(card->detail, sizeof card->detail, title ? title : artist);
+	} else if (card->type == CARD_NUMBER) {
+		char *end = NULL;
+		card->value = state_text ? strtod(state_text, &end) : 0;
+		if (!state_text || end == state_text || *end)
+			card->value = 0;
+		card->minimum = json_number(json_object_get(attributes, "min"), 0);
+		card->maximum = json_number(json_object_get(attributes, "max"), 100);
+		card->step = json_number(json_object_get(attributes, "step"), 1);
+		if (card->maximum <= card->minimum)
+			card->maximum = card->minimum + 1;
+	} else if (card->type == CARD_SELECT) {
+		const Json *options = json_object_get(attributes, "options");
+		card->option_count = 0;
+		if (options && options->type == JSON_ARRAY) {
+			for (size_t i = 0; i < options->as.array.count &&
+			                    card->option_count < 8; i++) {
+				const char *option = json_string(options->as.array.items[i]);
+				if (!option)
+					continue;
+				snprintf(card->options[card->option_count++], 64, "%s", option);
+			}
+		}
 	}
 	return true;
 }

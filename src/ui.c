@@ -187,6 +187,26 @@ static void draw_weather_icon(DashboardUi *ui, int x, int y, Color color) {
 	line(ui->renderer, x + 74, y + 8, x + 79, y + 3, AMBER);
 }
 
+static double slider_value(const SDL_Rect *rail, int x) {
+	double value = (double)(x - rail->x) / (double)rail->w;
+	return value < 0 ? 0 : value > 1 ? 1 : value;
+}
+
+static void draw_slider(DashboardUi *ui, SDL_Rect rail, double fraction, Color accent) {
+	if (fraction < 0)
+		fraction = 0;
+	if (fraction > 1)
+		fraction = 1;
+	SDL_Rect amount = rail;
+	amount.w = (int)(rail.w * fraction);
+	fill(ui->renderer, rail, BORDER);
+	fill(ui->renderer, amount, accent);
+	SDL_Rect knob = { rail.x + amount.w - 6, rail.y - 5, 12, rail.h + 10 };
+	knob.x = knob.x < rail.x - 2 ? rail.x - 2 : knob.x;
+	knob.x = knob.x > rail.x + rail.w - 10 ? rail.x + rail.w - 10 : knob.x;
+	fill(ui->renderer, knob, TEXT);
+}
+
 static const char *display_name(const DashboardCard *card) {
 	return card->friendly_name[0] ? card->friendly_name : card->label;
 }
@@ -267,7 +287,18 @@ static void render_tile(DashboardUi *ui, DashboardCard *card, size_t card_index,
 		text_centered(ui->renderer, rect, rect.y + 54, display_name(card), 1, TEXT);
 		const char *state = !card->available ? "WAIT" : !strcmp(card->state, "on") ? "ON" : "OFF";
 		text_centered(ui->renderer, rect, rect.y + 76, state, 2, accent);
-		add_target(ui, UI_HIT_LIGHT, card_index, rect);
+		if (card->slider) {
+			SDL_Rect toggle = { rect.x + 1, rect.y + 1, rect.w - 2, 79 };
+			SDL_Rect rail = { rect.x + 14, rect.y + 91, rect.w - 28, 7 };
+			SDL_Rect touch = { rail.x, rail.y - 9, rail.w, rail.h + 18 };
+			double fraction = card->brightness >= 0 ? (double)card->brightness / 255.0 :
+			                  active ? 1 : 0;
+			draw_slider(ui, rail, fraction, active ? AMBER : BLUE);
+			add_target(ui, UI_HIT_LIGHT, card_index, toggle);
+			add_target(ui, UI_HIT_LIGHT_SLIDER, card_index, touch);
+		} else {
+			add_target(ui, UI_HIT_LIGHT, card_index, rect);
+		}
 		return;
 	}
 	if (card->type == CARD_MEDIA_PLAYER) {
@@ -277,19 +308,62 @@ static void render_tile(DashboardUi *ui, DashboardCard *card, size_t card_index,
 		char state[24];
 		snprintf(state, sizeof state, "%d%%", volume);
 		text_centered(ui->renderer, rect, rect.y + 65, state, 1, MUTED);
-		SDL_Rect minus = { rect.x + 7, rect.y + 80, 31, 27 };
-		SDL_Rect play = { rect.x + 44, rect.y + 80, 32, 27 };
-		SDL_Rect plus = { rect.x + 82, rect.y + 80, 31, 27 };
-		render_button(ui, minus, "-", BLUE);
-		render_button(ui, play, ">", accent);
-		render_button(ui, plus, "+", BLUE);
-		UiHitTarget *target = add_target(ui, UI_HIT_MEDIA_PREVIOUS, card_index, minus);
-		if (target)
-			target->volume = card->volume_level >= 0 ? card->volume_level - 0.05 : 0.45;
-		add_target(ui, UI_HIT_MEDIA_PLAY, card_index, play);
-		target = add_target(ui, UI_HIT_MEDIA_NEXT, card_index, plus);
-		if (target)
-			target->volume = card->volume_level >= 0 ? card->volume_level + 0.05 : 0.55;
+		if (card->slider) {
+			SDL_Rect play = { rect.x + 45, rect.y + 76, 30, 25 };
+			SDL_Rect rail = { rect.x + 14, rect.y + 98, rect.w - 28, 6 };
+			SDL_Rect touch = { rail.x, rail.y - 8, rail.w, rail.h + 16 };
+			render_button(ui, play, ">", accent);
+			draw_slider(ui, rail, card->volume_level, BLUE);
+			add_target(ui, UI_HIT_MEDIA_PLAY, card_index, play);
+			add_target(ui, UI_HIT_MEDIA_SLIDER, card_index, touch);
+		} else {
+			SDL_Rect minus = { rect.x + 7, rect.y + 80, 31, 27 };
+			SDL_Rect play = { rect.x + 44, rect.y + 80, 32, 27 };
+			SDL_Rect plus = { rect.x + 82, rect.y + 80, 31, 27 };
+			render_button(ui, minus, "-", BLUE);
+			render_button(ui, play, ">", accent);
+			render_button(ui, plus, "+", BLUE);
+			UiHitTarget *target = add_target(ui, UI_HIT_MEDIA_PREVIOUS, card_index, minus);
+			if (target)
+				target->volume = card->volume_level >= 0 ? card->volume_level - 0.05 : 0.45;
+			add_target(ui, UI_HIT_MEDIA_PLAY, card_index, play);
+			target = add_target(ui, UI_HIT_MEDIA_NEXT, card_index, plus);
+			if (target)
+				target->volume = card->volume_level >= 0 ? card->volume_level + 0.05 : 0.55;
+		}
+		return;
+	}
+	if (card->type == CARD_NUMBER) {
+		text_centered(ui->renderer, rect, rect.y + 18, display_name(card), 1, MUTED);
+		char value[48];
+		snprintf(value, sizeof value, "%.2g%s", card->value,
+		         card->unit[0] ? card->unit : "");
+		text_centered(ui->renderer, rect, rect.y + 47, value, 3, TEXT);
+		SDL_Rect rail = { rect.x + 14, rect.y + 88, rect.w - 28, 7 };
+		SDL_Rect touch = { rail.x, rail.y - 9, rail.w, rail.h + 18 };
+		double fraction = (card->value - card->minimum) / (card->maximum - card->minimum);
+		draw_slider(ui, rail, fraction, BLUE);
+		add_target(ui, UI_HIT_NUMBER_SLIDER, card_index, touch);
+		return;
+	}
+	if (card->type == CARD_SWITCH) {
+		bool on = card->available && !strcmp(card->state, "on");
+		Color switch_color = !card->available ? MUTED : on ? GREEN : BORDER;
+		text_centered(ui->renderer, rect, rect.y + 18, display_name(card), 1, TEXT);
+		SDL_Rect track = { rect.x + 28, rect.y + 48, 64, 30 };
+		fill(ui->renderer, track, switch_color);
+		SDL_Rect knob = { rect.x + (on ? 66 : 32), rect.y + 52, 22, 22 };
+		fill(ui->renderer, knob, TEXT);
+		text_centered(ui->renderer, rect, rect.y + 88, on ? "ON" : "OFF", 2, switch_color);
+		add_target(ui, UI_HIT_SWITCH, card_index, rect);
+		return;
+	}
+	if (card->type == CARD_SELECT) {
+		text_centered(ui->renderer, rect, rect.y + 17, display_name(card), 1, MUTED);
+		text_clipped(ui->renderer, rect.x + 10, rect.y + 54,
+		             card->available ? card->state : "WAIT", rect.w - 20, 2, TEXT);
+		text_centered(ui->renderer, rect, rect.y + 84, "TAP FOR NEXT", 1, BLUE);
+		add_target(ui, UI_HIT_SELECT, card_index, rect);
 		return;
 	}
 
@@ -346,7 +420,50 @@ bool ui_handle_event(DashboardUi *ui, const SDL_Event *event) {
 		return false;
 	if (event->type == SDL_KEYDOWN && event->key.keysym.sym == SDLK_ESCAPE)
 		return false;
+	if (event->type == SDL_MOUSEBUTTONDOWN && event->button.button == SDL_BUTTON_LEFT) {
+		ui->pressed_target = -1;
+		for (size_t i = 0; i < ui->target_count; i++) {
+			UiHitTarget *target = &ui->targets[i];
+			if (contains(&target->rect, event->button.x, event->button.y) &&
+			    (target->type == UI_HIT_LIGHT_SLIDER ||
+			     target->type == UI_HIT_MEDIA_SLIDER ||
+			     target->type == UI_HIT_NUMBER_SLIDER)) {
+				ui->pressed_target = (int)i;
+				break;
+			}
+		}
+	}
+	if (event->type == SDL_MOUSEMOTION &&
+	    ui->pressed_target >= 0 && ui->pressed_target < (int)ui->target_count) {
+		UiHitTarget *target = &ui->targets[ui->pressed_target];
+		double fraction = slider_value(&target->rect, event->motion.x);
+		DashboardCard *card = &ui->config->cards[target->card];
+		if (target->type == UI_HIT_LIGHT_SLIDER)
+			card->brightness = (int)(fraction * 255 + 0.5);
+		else if (target->type == UI_HIT_MEDIA_SLIDER)
+			card->volume_level = fraction;
+		else if (target->type == UI_HIT_NUMBER_SLIDER)
+			card->value = card->minimum +
+				(card->maximum - card->minimum) * fraction;
+		target->volume = fraction;
+		ui->dirty = true;
+		return true;
+	}
 	if (event->type == SDL_MOUSEBUTTONUP && event->button.button == SDL_BUTTON_LEFT) {
+		if (ui->pressed_target >= 0 && ui->pressed_target < (int)ui->target_count) {
+			UiHitTarget *target = &ui->targets[ui->pressed_target];
+			DashboardCard *card = &ui->config->cards[target->card];
+			double fraction = slider_value(&target->rect, event->button.x);
+			if (target->type == UI_HIT_LIGHT_SLIDER)
+				ha_light_brightness(ui->ha, card, fraction * 255);
+			else if (target->type == UI_HIT_MEDIA_SLIDER)
+				ha_media_volume(ui->ha, card, fraction);
+			else if (target->type == UI_HIT_NUMBER_SLIDER)
+				ha_number_value(ui->ha, card, card->minimum +
+					(card->maximum - card->minimum) * fraction);
+			ui->pressed_target = -1;
+			return true;
+		}
 		for (size_t i = 0; i < ui->target_count; i++) {
 			UiHitTarget *target = &ui->targets[i];
 			if (!contains(&target->rect, event->button.x, event->button.y))
@@ -365,6 +482,22 @@ bool ui_handle_event(DashboardUi *ui, const SDL_Event *event) {
 					card->volume_level = target->volume < 0 ? 0 :
 					                     target->volume > 1 ? 1 : target->volume;
 				break;
+			case UI_HIT_SWITCH:
+				ha_switch_toggle(ui->ha, card);
+				break;
+			case UI_HIT_SELECT:
+				if (card->option_count) {
+					size_t next = 0;
+					while (next < card->option_count &&
+					       strcmp(card->options[next], card->state))
+						next++;
+					next = (next + 1) % card->option_count;
+					ha_select_option(ui->ha, card, card->options[next]);
+				}
+				break;
+			case UI_HIT_LIGHT_SLIDER:
+			case UI_HIT_MEDIA_SLIDER:
+			case UI_HIT_NUMBER_SLIDER:
 			case UI_HIT_NONE:
 				break;
 			}
@@ -372,6 +505,12 @@ bool ui_handle_event(DashboardUi *ui, const SDL_Event *event) {
 		}
 	}
 	return true;
+}
+
+bool ui_consume_dirty(DashboardUi *ui) {
+	bool dirty = ui->dirty;
+	ui->dirty = false;
+	return dirty;
 }
 
 void ui_render(DashboardUi *ui) {

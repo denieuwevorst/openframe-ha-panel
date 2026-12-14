@@ -129,3 +129,21 @@ size_t protocol_call_service(char *output, size_t size, int id, const char *doma
 		"\"target\":{\"entity_id\":\"%s\"}}",
 		id, domain_json, service_json, entity_json);
 }
+
+size_t protocol_call_service_string(char *output, size_t size, int id,
+                                    const char *domain, const char *service,
+                                    const char *entity, const char *field,
+                                    const char *value) {
+	char domain_json[128], service_json[128], entity_json[256];
+	char field_json[64], value_json[128];
+	if (json_append_escaped(domain_json, sizeof domain_json, domain) >= sizeof domain_json ||
+	    json_append_escaped(service_json, sizeof service_json, service) >= sizeof service_json ||
+	    json_append_escaped(entity_json, sizeof entity_json, entity) >= sizeof entity_json ||
+	    json_append_escaped(field_json, sizeof field_json, field) >= sizeof field_json ||
+	    json_append_escaped(value_json, sizeof value_json, value) >= sizeof value_json)
+		return 0;
+	return format_message(output, size,
+		"{\"id\":%d,\"type\":\"call_service\",\"domain\":\"%s\",\"service\":\"%s\","
+		"\"target\":{\"entity_id\":\"%s\"},\"service_data\":{\"%s\":\"%s\"}}",
+		id, domain_json, service_json, entity_json, field_json, value_json);
+}
