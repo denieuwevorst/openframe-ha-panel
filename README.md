@@ -67,9 +67,31 @@ Edit the cards and entity IDs for your installation. Supported card types are:
 | `light` | `light` | state and tap-to-toggle |
 | `media_player` | `media_player` | title, volume minus/plus, play/pause |
 | `info` | any readable entity | state plus optional configured `unit` |
+| `number` | `number` | touch slider, using the entity's min/max values |
+| `switch` | `switch` | tap-to-toggle switch |
+| `select` | `select` | tap to cycle through its available options |
 
-The fixed layout accepts at most 2 weather, 4 light, 3 information, and 1 media
-player card. Entity IDs must be unique.
+Set `"control": "slider"` on a light or media-player card to replace its buttons
+with a drag slider. Slider cards span the full three-tile control row. Lights
+use tap-to-toggle above the brightness slider; media players keep play/pause
+above the volume slider. The fixed layout accepts at most 2 weather cards,
+9 control-tile slots, and 1 media player overall. Entity IDs must be unique.
+
+When the media integration uses a separate number entity for hardware volume,
+link it to the media card:
+
+```json
+{
+  "type": "media_player",
+  "entity": "media_player.woonkamer",
+  "label": "Zone 1",
+  "control": "slider",
+  "volume_entity": "number.zonepro_zone1_volume"
+}
+```
+
+The play/pause controls still target the media player, while the linked number
+entity provides slider state and receives `number.set_value`.
 
 The token is **not** part of `ha-dashboard.json`. Install the local configuration
 and token into the sandboxed Sprite app state:
@@ -94,7 +116,7 @@ sudo apt install --no-install-recommends \
   build-essential pkg-config libsdl2-dev libwebsockets-dev
 make test
 make check
-make package VERSION=1.0.0
+make package VERSION=1.2.1
 ```
 
 `make test` runs the parser, configuration, HA message, and entity-model tests.
@@ -102,7 +124,7 @@ make package VERSION=1.0.0
 without opening a display. The package command writes:
 
 ```text
-dist/ofapp-home-assistant_1.0.0_i386.deb
+dist/ofapp-home-assistant_1.2.1_i386.deb
 ```
 
 The build host's `libsdl2-dev` is a build dependency only. `scripts/package.sh`
@@ -114,7 +136,7 @@ removes SDL2 from generated runtime dependencies and requires the Mesa-free
 Transfer the i386 package to the OpenFrame, then run:
 
 ```sh
-sudo apt install ./ofapp-home-assistant_1.0.0_i386.deb
+sudo apt install ./ofapp-home-assistant_1.2.1_i386.deb
 sudo openframe-ha-panel-configure /usr/share/ofapp-home-assistant/dashboard.example.json
 ```
 

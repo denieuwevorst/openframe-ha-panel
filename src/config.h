@@ -10,14 +10,19 @@ typedef enum {
 	CARD_WEATHER,
 	CARD_LIGHT,
 	CARD_MEDIA_PLAYER,
-	CARD_INFO
+	CARD_INFO,
+	CARD_NUMBER,
+	CARD_SWITCH,
+	CARD_SELECT
 } CardType;
 
 typedef struct {
 	CardType type;
 	char entity[128];
+	char volume_entity[128];
 	char label[64];
 	char unit[16];
+	bool slider;
 	bool configured;
 	bool available;
 	char state[64];
@@ -26,6 +31,14 @@ typedef struct {
 	double temperature;
 	char temperature_unit[8];
 	double volume_level;
+	double volume_minimum;
+	double volume_maximum;
+	double value;
+	double minimum;
+	double maximum;
+	double step;
+	char options[8][64];
+	size_t option_count;
 	int brightness;
 	int humidity;
 	bool muted;

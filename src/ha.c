@@ -213,6 +213,7 @@ static void schedule_retry(HaClient *client) {
 	client->outgoing_count = 0;
 	client->receive_length = 0;
 	client->waiting_pong = false;
+	client->established = false;
 	client->close_requested = false;
 	client->next_retry_ms = monotonic_ms() + (uint64_t)client->config->reconnect_seconds * 1000;
 	set_status(client, "Reconnecting");
@@ -290,9 +291,13 @@ static int websocket_callback(struct lws *socket, enum lws_callback_reasons reas
 		break;
 	case LWS_CALLBACK_CLIENT_ESTABLISHED:
 		client->socket = socket;
+		client->established = true;
+		client->established_at_ms = monotonic_ms();
 		client->connection = HA_AUTHENTICATING;
-		client->last_activity_ms = monotonic_ms();
+		client->last_activity_ms = client->established_at_ms;
 		set_status(client, "Waiting for authentication");
+		fprintf(stderr, "WebSocket established; waiting for Home Assistant auth_required\n");
+		fflush(stderr);
 		lws_callback_on_writable(socket);
 		break;
 	case LWS_CALLBACK_CLIENT_RECEIVE:
@@ -409,16 +414,24 @@ void ha_service(HaClient *client) {
 		return;
 	uint64_t now = monotonic_ms();
 	if (!client->socket && now >= client->next_retry_ms) {
-		if (!connect_now(client))
-			client->next_retry_ms = now + (uint64_t)client->config->reconnect_seconds * 1000;
+		if (!connect_now(client)) {
+			client->next_retry_ms = now +
+				(uint64_t)client->config->reconnect_seconds * 1000;
+		} else {
+			now = monotonic_ms();
+		}
 	}
 	if (client->socket && !client->close_requested) {
-		bool expired_auth = !ha_is_ready(client) &&
-		                    now - client->connection_started_ms > 15000;
+		bool expired_connect = !client->established &&
+		                       now - client->connection_started_ms > 60000;
+		bool expired_auth = client->established && !ha_is_ready(client) &&
+		                    now - client->established_at_ms > 30000;
 		bool expired_pong = client->waiting_pong &&
 		                    now - client->ping_sent_ms > 10000;
-		if (expired_auth || expired_pong) {
-			set_error(client, "Home Assistant connection timed out: %s", "reconnecting");
+		if (expired_connect || expired_auth || expired_pong) {
+			const char *stage = expired_connect ? "TCP/WebSocket handshake" :
+			                    expired_auth ? "Home Assistant authentication" : "heartbeat";
+			set_error(client, "%s timed out: %s", stage, "reconnecting");
 			client->close_requested = true;
 			lws_callback_on_writable(client->socket);
 		} else if (ha_is_ready(client) && !client->waiting_pong &&
@@ -479,6 +492,15 @@ bool ha_light_set(HaClient *client, const DashboardCard *card, bool on) {
 	                            card->entity, NULL, 0);
 }
 
+bool ha_light_brightness(HaClient *client, const DashboardCard *card, double brightness) {
+	if (brightness < 0)
+		brightness = 0;
+	if (brightness > 255)
+		brightness = 255;
+	return card && call_service(client, "light", "turn_on", card->entity,
+	                            "brightness", brightness);
+}
+
 bool ha_media_toggle(HaClient *client, const DashboardCard *card) {
 	return card && call_service(client, "media_player", "media_play_pause", card->entity, NULL, 0);
 }
@@ -488,6 +510,31 @@ bool ha_media_volume(HaClient *client, const DashboardCard *card, double volume)
 		volume = 0;
 	if (volume > 1)
 		volume = 1;
+	if (card && card->volume_entity[0]) {
+		double value = card->volume_minimum +
+			(card->volume_maximum - card->volume_minimum) * volume;
+		return call_service(client, "number", "set_value", card->volume_entity,
+		                    "value", value);
+	}
 	return card && call_service(client, "media_player", "volume_set", card->entity,
 	                            "volume_level", volume);
+}
+
+bool ha_number_value(HaClient *client, const DashboardCard *card, double value) {
+	return card && call_service(client, "number", "set_value", card->entity, "value", value);
+}
+
+bool ha_switch_toggle(HaClient *client, const DashboardCard *card) {
+	return card && call_service(client, "switch", "toggle", card->entity, NULL, 0);
+}
+
+bool ha_select_option(HaClient *client, const DashboardCard *card, const char *option) {
+	if (!ha_is_ready(client) || !card || !option) {
+		set_error(client, "Cannot select option: %s", "not connected or option is invalid");
+		return false;
+	}
+	char message[1024];
+	size_t length = protocol_call_service_string(message, sizeof message, client->next_id++,
+		"select", "select_option", card->entity, "option", option);
+	return length < sizeof message && queue_message(client, message, length);
 }

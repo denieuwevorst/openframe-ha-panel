@@ -8,7 +8,7 @@
 #include <string.h>
 
 #ifndef OFHA_VERSION
-#define OFHA_VERSION "1.0.0"
+#define OFHA_VERSION "1.2.1"
 #endif
 
 static void usage(const char *program) {
@@ -83,7 +83,9 @@ int main(int argc, char **argv) {
 		while (SDL_PollEvent(&event))
 			running = ui_handle_event(&ui, &event);
 		uint32_t now = SDL_GetTicks();
-		if (ha_consume_dirty(&ha) || now - last_clock_draw >= 1000) {
+		bool ha_dirty = ha_consume_dirty(&ha);
+		bool ui_dirty = ui_consume_dirty(&ui);
+		if (ha_dirty || ui_dirty || now - last_clock_draw >= 1000) {
 			ui_render(&ui);
 			last_clock_draw = now;
 		}

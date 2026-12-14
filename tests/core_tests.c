@@ -44,8 +44,9 @@ static DashboardConfig load_config(const char *path) {
 	DashboardConfig config;
 	char error[256];
 	assert(config_load(path, &config, error, sizeof error));
-	assert(config.card_count == 6);
-	assert(config_find_card(&config, "light.kitchen"));
+	assert(config.card_count == 4);
+	assert(config_find_card(&config, "light.living_room"));
+	assert(config_find_card(&config, "number.zonepro_zone1_volume"));
 	assert(!strcmp(card_type_name(config.cards[0].type), "weather"));
 	return config;
 }
@@ -60,39 +61,55 @@ static void test_protocol_and_model(DashboardConfig *config) {
 	assert(protocol_call_service(output, sizeof output, 3, "media_player", "volume_set",
 	                             "media_player.living_room", "volume_level", 0.35) > 0);
 	assert(strstr(output, "\"volume_level\":0.350"));
+	assert(protocol_call_service_string(output, sizeof output, 4, "select",
+		"select_option", "select.zonepro_zone1_input", "option", "Optical") > 0);
+	assert(strstr(output, "\"option\":\"Optical\""));
 
 	char notice[128];
 	const char *initial =
 		"{\"id\":7,\"type\":\"result\",\"success\":true,\"result\":["
 		"{\"entity_id\":\"weather.home\",\"state\":\"sunny\",\"attributes\":"
 		"{\"friendly_name\":\"Outside\",\"temperature\":18.4,\"humidity\":62}},"
-		"{\"entity_id\":\"light.kitchen\",\"state\":\"on\",\"attributes\":"
+		"{\"entity_id\":\"light.living_room\",\"state\":\"on\",\"attributes\":"
 		"{\"friendly_name\":\"Kitchen\",\"brightness\":180}},"
 		"{\"entity_id\":\"media_player.living_room\",\"state\":\"playing\",\"attributes\":"
-		"{\"media_title\":\"News\",\"media_artist\":\"Studio\",\"volume_level\":0.4}}]}";
+		"{\"media_title\":\"News\",\"media_artist\":\"Studio\",\"volume_level\":0.4}},"
+		"{\"entity_id\":\"sensor.living_room_temperature\",\"state\":\"21\",\"attributes\":"
+		"{\"min\":-10,\"max\":40,\"step\":0.5}}]}";
 	assert(protocol_decode(initial, config, 7, 6, notice, sizeof notice) == PROTOCOL_STATE_UPDATE);
 	DashboardCard *weather = config_find_card_mutable(config, "weather.home");
-	DashboardCard *light = config_find_card_mutable(config, "light.kitchen");
+	DashboardCard *light = config_find_card_mutable(config, "light.living_room");
 	DashboardCard *media = config_find_card_mutable(config, "media_player.living_room");
 	assert(weather && weather->available && weather->humidity == 62);
 	assert(light && light->brightness == 180 && !strcmp(light->state, "on"));
-	assert(media && media->volume_level > 0.39 && !strcmp(media->detail, "News - Studio"));
+	assert(media && !strcmp(media->detail, "News - Studio"));
+	DashboardCard previous = *media;
+	snprintf(media->volume_entity, sizeof media->volume_entity, "%s",
+	         "number.zonepro_zone1_volume");
+	const char *linked_volume =
+		"{\"entity_id\":\"number.zonepro_zone1_volume\",\"state\":\"42\",\"attributes\":"
+		"{\"min\":0,\"max\":100,\"step\":1}}";
+	Json *linked = json_parse(linked_volume, notice, sizeof notice);
+	assert(linked && model_apply_state(config, linked, true));
+	json_free(linked);
+	assert(media->volume_level > 0.41 && media->volume_level < 0.43);
+	*media = previous;
 
 	const char *event =
 		"{\"id\":8,\"type\":\"event\",\"event\":{\"event_type\":\"state_changed\","
-		"\"data\":{\"new_state\":{\"entity_id\":\"light.kitchen\",\"state\":\"off\","
+		"\"data\":{\"new_state\":{\"entity_id\":\"light.living_room\",\"state\":\"off\","
 		"\"attributes\":{\"friendly_name\":\"Kitchen\"}}}}}";
 	assert(protocol_decode(event, config, 7, 6, notice, sizeof notice) == PROTOCOL_STATE_UPDATE);
 	assert(!strcmp(light->state, "off"));
 	const char *stale_snapshot =
 		"{\"id\":7,\"type\":\"result\",\"success\":true,\"result\":["
-		"{\"entity_id\":\"light.kitchen\",\"state\":\"on\",\"attributes\":{}}]}";
+		"{\"entity_id\":\"light.living_room\",\"state\":\"on\",\"attributes\":{}}]}";
 	assert(protocol_decode(stale_snapshot, config, 7, 6, notice, sizeof notice) ==
 	       PROTOCOL_STATE_UPDATE);
 	assert(!strcmp(light->state, "off"));
 	const char *removed =
 		"{\"type\":\"event\",\"event\":{\"data\":{\"old_state\":"
-		"{\"entity_id\":\"light.kitchen\",\"state\":\"off\",\"attributes\":{}},"
+		"{\"entity_id\":\"light.living_room\",\"state\":\"off\",\"attributes\":{}},"
 		"\"new_state\":null}}}";
 	assert(protocol_decode(removed, config, 7, 6, notice, sizeof notice) ==
 	       PROTOCOL_STATE_UPDATE);

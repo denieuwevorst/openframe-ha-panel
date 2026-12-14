@@ -10,29 +10,19 @@
     {
       "type": "light",
       "entity": "light.living_room",
-      "label": "Living room"
-    },
-    {
-      "type": "light",
-      "entity": "light.kitchen",
-      "label": "Kitchen"
-    },
-    {
-      "type": "info",
-      "entity": "sensor.house_power",
-      "label": "House power",
-      "unit": "W"
-    },
-    {
-      "type": "info",
-      "entity": "sensor.living_room_temperature",
-      "label": "Indoor",
-      "unit": "C"
+      "label": "Living room",
+      "control": "slider"
     },
     {
       "type": "media_player",
       "entity": "media_player.living_room",
-      "label": "Media"
+      "label": "Media",
+      "control": "slider"
+    },
+    {
+      "type": "number",
+      "entity": "number.zonepro_zone1_volume",
+      "label": "Zone 1"
     }
   ]
 }

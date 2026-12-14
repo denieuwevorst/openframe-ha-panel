@@ -12,6 +12,7 @@ if [ ! -r "$CONFIG" ]; then
 	exit 1
 fi
 
+export LD_LIBRARY_PATH="/opt/sprite/lib:/opt/sprite/lib/i386-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 /usr/lib/ofapp-home-assistant/openframe-ha-panel --check --config "$CONFIG"
 
 echo "Create a long-lived Home Assistant access token in your HA profile first."
