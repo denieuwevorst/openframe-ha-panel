@@ -414,8 +414,12 @@ void ha_service(HaClient *client) {
 		return;
 	uint64_t now = monotonic_ms();
 	if (!client->socket && now >= client->next_retry_ms) {
-		if (!connect_now(client))
-			client->next_retry_ms = now + (uint64_t)client->config->reconnect_seconds * 1000;
+		if (!connect_now(client)) {
+			client->next_retry_ms = now +
+				(uint64_t)client->config->reconnect_seconds * 1000;
+		} else {
+			now = monotonic_ms();
+		}
 	}
 	if (client->socket && !client->close_requested) {
 		bool expired_connect = !client->established &&

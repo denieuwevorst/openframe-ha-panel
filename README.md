@@ -94,7 +94,7 @@ sudo apt install --no-install-recommends \
   build-essential pkg-config libsdl2-dev libwebsockets-dev
 make test
 make check
-make package VERSION=1.0.3
+make package VERSION=1.0.4
 ```
 
 `make test` runs the parser, configuration, HA message, and entity-model tests.
@@ -102,7 +102,7 @@ make package VERSION=1.0.3
 without opening a display. The package command writes:
 
 ```text
-dist/ofapp-home-assistant_1.0.3_i386.deb
+dist/ofapp-home-assistant_1.0.4_i386.deb
 ```
 
 The build host's `libsdl2-dev` is a build dependency only. `scripts/package.sh`
@@ -114,7 +114,7 @@ removes SDL2 from generated runtime dependencies and requires the Mesa-free
 Transfer the i386 package to the OpenFrame, then run:
 
 ```sh
-sudo apt install ./ofapp-home-assistant_1.0.3_i386.deb
+sudo apt install ./ofapp-home-assistant_1.0.4_i386.deb
 sudo openframe-ha-panel-configure /usr/share/ofapp-home-assistant/dashboard.example.json
 ```
 
