@@ -10,17 +10,16 @@ typedef struct {
 	unsigned char r, g, b, a;
 } Color;
 
-static const Color BG = { 12, 19, 28, 255 };
-static const Color HEADER = { 9, 15, 22, 255 };
-static const Color CARD = { 22, 35, 49, 255 };
-static const Color CARD_ALT = { 26, 42, 58, 255 };
-static const Color BORDER = { 47, 67, 85, 255 };
-static const Color TEXT = { 235, 241, 246, 255 };
-static const Color MUTED = { 157, 174, 190, 255 };
-static const Color BLUE = { 48, 169, 227, 255 };
-static const Color GREEN = { 66, 190, 117, 255 };
-static const Color AMBER = { 242, 177, 67, 255 };
-static const Color RED = { 232, 92, 92, 255 };
+static const Color BG = { 3, 4, 6, 255 };
+static const Color CARD = { 15, 17, 19, 255 };
+static const Color CARD_HOVER = { 30, 34, 38, 255 };
+static const Color BORDER = { 49, 53, 57, 255 };
+static const Color TEXT = { 246, 246, 244, 255 };
+static const Color MUTED = { 157, 162, 168, 255 };
+static const Color BLUE = { 58, 169, 255, 255 };
+static const Color GREEN = { 90, 205, 126, 255 };
+static const Color AMBER = { 240, 184, 84, 255 };
+static const Color RED = { 235, 92, 92, 255 };
 
 static const unsigned char font[][7] = {
 	['A'] = {14,17,17,31,17,17,17}, ['B'] = {30,17,17,30,17,17,30},
@@ -62,6 +61,18 @@ static void fill(SDL_Renderer *renderer, SDL_Rect rect, Color color) {
 static void outline(SDL_Renderer *renderer, SDL_Rect rect, Color color) {
 	set_color(renderer, color);
 	SDL_RenderDrawRect(renderer, &rect);
+}
+
+static void line(SDL_Renderer *renderer, int x1, int y1, int x2, int y2, Color color) {
+	set_color(renderer, color);
+	SDL_RenderDrawLine(renderer, x1, y1, x2, y2);
+}
+
+static void panel(DashboardUi *ui, SDL_Rect rect, Color accent) {
+	fill(ui->renderer, rect, CARD);
+	outline(ui->renderer, rect, BORDER);
+	SDL_Rect top = { rect.x + 1, rect.y + 1, rect.w - 2, 3 };
+	fill(ui->renderer, top, accent);
 }
 
 static void glyph(SDL_Renderer *renderer, int x, int y, char c, int scale, Color color) {
@@ -128,17 +139,52 @@ static bool contains(const SDL_Rect *rect, int x, int y) {
 	return x >= rect->x && x < rect->x + rect->w && y >= rect->y && y < rect->y + rect->h;
 }
 
-static void card_box(DashboardUi *ui, SDL_Rect rect) {
-	fill(ui->renderer, rect, CARD);
-	outline(ui->renderer, rect, BORDER);
-}
-
 static void render_button(DashboardUi *ui, SDL_Rect rect, const char *label, Color color) {
-	fill(ui->renderer, rect, CARD_ALT);
+	fill(ui->renderer, rect, CARD_HOVER);
 	outline(ui->renderer, rect, color);
 	int width = text_width(label, 2);
 	text(ui->renderer, rect.x + (rect.w - width) / 2, rect.y + (rect.h - 14) / 2,
 	     label, 2, color);
+}
+
+static void text_centered(SDL_Renderer *renderer, SDL_Rect rect, int y,
+                          const char *value, int scale, Color color) {
+	int width = text_width(value, scale);
+	text(renderer, rect.x + (rect.w - width) / 2, y, value, scale, color);
+}
+
+static void draw_bulb(DashboardUi *ui, int x, int y, Color color) {
+	SDL_Rect bulb = { x + 7, y, 18, 18 };
+	fill(ui->renderer, bulb, color);
+	SDL_Rect neck = { x + 12, y + 18, 8, 7 };
+	fill(ui->renderer, neck, color);
+	SDL_Rect base = { x + 9, y + 25, 14, 3 };
+	fill(ui->renderer, base, MUTED);
+}
+
+static void draw_music_note(DashboardUi *ui, int x, int y, Color color) {
+	SDL_Rect stem = { x + 18, y, 5, 25 };
+	fill(ui->renderer, stem, color);
+	SDL_Rect flag = { x + 23, y, 18, 5 };
+	fill(ui->renderer, flag, color);
+	SDL_Rect note = { x, y + 22, 14, 11 };
+	fill(ui->renderer, note, color);
+}
+
+static void draw_weather_icon(DashboardUi *ui, int x, int y, Color color) {
+	SDL_Rect base = { x + 9, y + 25, 50, 23 };
+	fill(ui->renderer, base, color);
+	SDL_Rect left = { x, y + 31, 30, 17 };
+	fill(ui->renderer, left, color);
+	SDL_Rect right = { x + 42, y + 30, 30, 18 };
+	fill(ui->renderer, right, color);
+	SDL_Rect top = { x + 22, y + 10, 30, 35 };
+	fill(ui->renderer, top, color);
+	SDL_Rect shadow = { x + 26, y + 16, 22, 20 };
+	fill(ui->renderer, shadow, CARD);
+	line(ui->renderer, x + 62, y + 5, x + 62, y - 2, AMBER);
+	line(ui->renderer, x + 77, y + 20, x + 84, y + 20, AMBER);
+	line(ui->renderer, x + 74, y + 8, x + 79, y + 3, AMBER);
 }
 
 static const char *display_name(const DashboardCard *card) {
@@ -146,15 +192,14 @@ static const char *display_name(const DashboardCard *card) {
 }
 
 static void render_weather(DashboardUi *ui, const DashboardCard *card, SDL_Rect rect) {
-	card_box(ui, rect);
-	bool compact = rect.h < 100;
-	int label_y = rect.y + (compact ? 9 : 14);
-	int label_scale = compact ? 1 : 2;
-	text_clipped(ui->renderer, rect.x + 16, label_y, display_name(card), rect.w - 32,
-	             label_scale, MUTED);
+	panel(ui, rect, BLUE);
+	bool compact = rect.h < 130;
+	int pad = compact ? 14 : 24;
+	text_clipped(ui->renderer, rect.x + pad, rect.y + 14, display_name(card),
+	             rect.w - pad * 2, 2, TEXT);
 	if (!card->available) {
-		text(ui->renderer, rect.x + 16, rect.y + (compact ? 34 : 64),
-		     card->configured ? "WAITING" : "NO DATA", compact ? 2 : 3, MUTED);
+		text_centered(ui->renderer, rect, rect.y + rect.h / 2 - 7,
+		              card->configured ? "WAITING FOR DATA" : "NO WEATHER", 2, MUTED);
 		return;
 	}
 	char temperature[48];
@@ -165,97 +210,95 @@ static void render_weather(DashboardUi *ui, const DashboardCard *card, SDL_Rect 
 	}
 	else
 		snprintf(temperature, sizeof temperature, "%s", card->state);
-	int temperature_scale = compact ? 3 : 5;
-	text(ui->renderer, rect.x + 16, rect.y + (compact ? 26 : 54), temperature,
-	     temperature_scale, TEXT);
-	int detail_y = rect.y + (compact ? 53 : 116);
-	text_clipped(ui->renderer, rect.x + 16, detail_y, card->detail, rect.w - 130,
-	             compact ? 1 : 2, BLUE);
+	int temperature_scale = compact ? 4 : 6;
+	if (compact) {
+		text(ui->renderer, rect.x + 20, rect.y + 42, temperature, temperature_scale, TEXT);
+		text_clipped(ui->renderer, rect.x + 196, rect.y + 55, card->detail,
+		             rect.w - 216, 2, BLUE);
+	} else {
+		draw_weather_icon(ui, rect.x + 26, rect.y + 54, TEXT);
+		text(ui->renderer, rect.x + 132, rect.y + 62, temperature,
+		     temperature_scale, TEXT);
+		text_clipped(ui->renderer, rect.x + 24, rect.y + 144, card->detail,
+		             rect.w - 48, 2, BLUE);
+	}
 	if (card->humidity >= 0) {
 		char humidity[48];
-		snprintf(humidity, sizeof humidity, "%d%% HUMIDITY", card->humidity);
-		int scale = compact ? 1 : 2;
-		int x = rect.x + rect.w - text_width(humidity, scale) - 16;
-		text(ui->renderer, x, detail_y, humidity, scale, MUTED);
+		snprintf(humidity, sizeof humidity, "%d%%", card->humidity);
+		int y = compact ? rect.y + 43 : rect.y + 112;
+		int x = rect.x + rect.w - 22 - text_width(humidity, 2);
+		text(ui->renderer, x, y, humidity, 2, MUTED);
 	}
 }
 
-static void render_info(DashboardUi *ui, const DashboardCard *card, SDL_Rect rect) {
-	text_clipped(ui->renderer, rect.x, rect.y, display_name(card), rect.w - 90, 2, MUTED);
-	char value[112];
-	snprintf(value, sizeof value, "%s%s%s", card->available ? card->state : "WAITING",
-	         card->unit[0] ? " " : "", card->unit);
-	text_clipped(ui->renderer, rect.x, rect.y + 26, value, rect.w, 3, card->available ? TEXT : MUTED);
+static void render_clock(DashboardUi *ui, SDL_Rect rect) {
+	panel(ui, rect, BLUE);
+	text(ui->renderer, rect.x + 18, rect.y + 15, "HOME VIEW", 2, TEXT);
+	const char *status = ha_status(ui->ha);
+	Color status_color = ha_has_error(ui->ha) ? RED : ha_is_ready(ui->ha) ? GREEN : AMBER;
+	SDL_Rect dot = { rect.x + rect.w - 24, rect.y + 17, 8, 8 };
+	fill(ui->renderer, dot, status_color);
+	time_t now = time(NULL);
+	struct tm local;
+#ifdef _WIN32
+	localtime_s(&local, &now);
+#else
+	localtime_r(&now, &local);
+#endif
+	char clock[16], date[32];
+	strftime(clock, sizeof clock, "%H:%M", &local);
+	strftime(date, sizeof date, "%a %d %b", &local);
+	text_centered(ui->renderer, rect, rect.y + 45, clock, 7, TEXT);
+	text_centered(ui->renderer, rect, rect.y + 101, date, 2, MUTED);
+	(void)status;
 }
 
-static void render_lights(DashboardUi *ui, SDL_Rect rect) {
-	card_box(ui, rect);
-	text(ui->renderer, rect.x + 16, rect.y + 14, "LIGHTS", 2, MUTED);
-	int index = 0;
-	for (size_t i = 0; i < ui->config->card_count; i++) {
-		const DashboardCard *card = &ui->config->cards[i];
-		if (card->type != CARD_LIGHT)
-			continue;
-		SDL_Rect row = { rect.x + 12, rect.y + 46 + index * 47, rect.w - 24, 39 };
-		Color state_color = !card->available ? MUTED :
-		                    (!strcmp(card->state, "on") ? GREEN : MUTED);
-		fill(ui->renderer, row, CARD_ALT);
-		outline(ui->renderer, row, state_color);
-		SDL_Rect lamp = { row.x + 12, row.y + 12, 14, 14 };
-		fill(ui->renderer, lamp, state_color);
-		text_clipped(ui->renderer, row.x + 38, row.y + 12, display_name(card),
-		             row.w - 118, 2, TEXT);
-		const char *state = card->available ? (!strcmp(card->state, "on") ? "ON" : "OFF") : "WAIT";
-		int state_x = row.x + row.w - text_width(state, 2) - 12;
-		text(ui->renderer, state_x, row.y + 12, state, 2, state_color);
-		add_target(ui, UI_HIT_LIGHT, i, row);
-		index++;
-		if (index == 4)
-			break;
-	}
-	if (!index)
-		text(ui->renderer, rect.x + 16, rect.y + 64, "NO LIGHTS", 3, MUTED);
-}
+static void render_tile(DashboardUi *ui, DashboardCard *card, size_t card_index, SDL_Rect rect) {
+	bool active = card->available && card->type == CARD_LIGHT &&
+	              !strcmp(card->state, "on");
+	Color accent = !card->available ? MUTED : active ? AMBER : BLUE;
+	fill(ui->renderer, rect, active ? CARD_HOVER : CARD);
+	outline(ui->renderer, rect, active ? AMBER : BORDER);
+	SDL_Rect top = { rect.x + 1, rect.y + 1, rect.w - 2, 3 };
+	fill(ui->renderer, top, accent);
 
-static void render_media(DashboardUi *ui, SDL_Rect rect) {
-	card_box(ui, rect);
-	text(ui->renderer, rect.x + 16, rect.y + 14, "MEDIA", 2, MUTED);
-	const DashboardCard *card = NULL;
-	size_t card_index = 0;
-	for (size_t i = 0; i < ui->config->card_count; i++)
-		if (ui->config->cards[i].type == CARD_MEDIA_PLAYER) {
-			card = &ui->config->cards[i];
-			card_index = i;
-			break;
-		}
-	if (!card) {
-		text(ui->renderer, rect.x + 16, rect.y + 60, "NO PLAYER", 3, MUTED);
+	if (card->type == CARD_LIGHT) {
+		draw_bulb(ui, rect.x + rect.w / 2 - 16, rect.y + 14, accent);
+		text_centered(ui->renderer, rect, rect.y + 54, display_name(card), 1, TEXT);
+		const char *state = !card->available ? "WAIT" : !strcmp(card->state, "on") ? "ON" : "OFF";
+		text_centered(ui->renderer, rect, rect.y + 76, state, 2, accent);
+		add_target(ui, UI_HIT_LIGHT, card_index, rect);
 		return;
 	}
-	const char *title = card->detail[0] ? card->detail : display_name(card);
-	text_clipped(ui->renderer, rect.x + 16, rect.y + 45, title, rect.w - 32, 2, TEXT);
-	int volume_percent = card->volume_level >= 0 ? (int)(card->volume_level * 100 + 0.5) : 0;
-	char volume[32];
-	snprintf(volume, sizeof volume, "%d%%", volume_percent);
-	SDL_Rect rail = { rect.x + 68, rect.y + 82, rect.w - 200, 10 };
-	fill(ui->renderer, rail, BORDER);
-	SDL_Rect amount = rail;
-	amount.w = rail.w * volume_percent / 100;
-	fill(ui->renderer, amount, BLUE);
-	text(ui->renderer, rail.x + rail.w + 10, rail.y - 2, volume, 2, MUTED);
-	SDL_Rect minus = { rect.x + 16, rect.y + 105, 42, 34 };
-	SDL_Rect play = { rect.x + 76, rect.y + 105, 82, 34 };
-	SDL_Rect plus = { rect.x + 176, rect.y + 105, 42, 34 };
-	render_button(ui, minus, "-", BLUE);
-	render_button(ui, play, "PLAY", card->available ? GREEN : MUTED);
-	render_button(ui, plus, "+", BLUE);
-	UiHitTarget *target = add_target(ui, UI_HIT_MEDIA_PREVIOUS, card_index, minus);
-	if (target)
-		target->volume = card->volume_level >= 0 ? card->volume_level - 0.05 : 0.45;
-	add_target(ui, UI_HIT_MEDIA_PLAY, card_index, play);
-	target = add_target(ui, UI_HIT_MEDIA_NEXT, card_index, plus);
-	if (target)
-		target->volume = card->volume_level >= 0 ? card->volume_level + 0.05 : 0.55;
+	if (card->type == CARD_MEDIA_PLAYER) {
+		draw_music_note(ui, rect.x + 39, rect.y + 12, accent);
+		text_centered(ui->renderer, rect, rect.y + 52, display_name(card), 1, TEXT);
+		int volume = card->volume_level >= 0 ? (int)(card->volume_level * 100 + 0.5) : 0;
+		char state[24];
+		snprintf(state, sizeof state, "%d%%", volume);
+		text_centered(ui->renderer, rect, rect.y + 65, state, 1, MUTED);
+		SDL_Rect minus = { rect.x + 7, rect.y + 80, 31, 27 };
+		SDL_Rect play = { rect.x + 44, rect.y + 80, 32, 27 };
+		SDL_Rect plus = { rect.x + 82, rect.y + 80, 31, 27 };
+		render_button(ui, minus, "-", BLUE);
+		render_button(ui, play, ">", accent);
+		render_button(ui, plus, "+", BLUE);
+		UiHitTarget *target = add_target(ui, UI_HIT_MEDIA_PREVIOUS, card_index, minus);
+		if (target)
+			target->volume = card->volume_level >= 0 ? card->volume_level - 0.05 : 0.45;
+		add_target(ui, UI_HIT_MEDIA_PLAY, card_index, play);
+		target = add_target(ui, UI_HIT_MEDIA_NEXT, card_index, plus);
+		if (target)
+			target->volume = card->volume_level >= 0 ? card->volume_level + 0.05 : 0.55;
+		return;
+	}
+
+	text_centered(ui->renderer, rect, rect.y + 19, display_name(card), 1, MUTED);
+	char value[96];
+	snprintf(value, sizeof value, "%s%s%s", card->available ? card->state : "WAIT",
+	         card->unit[0] ? " " : "", card->unit);
+	int scale = strlen(value) > 7 ? 1 : 3;
+	text_centered(ui->renderer, rect, rect.y + 52, value, scale, card->available ? TEXT : MUTED);
 }
 
 bool ui_init(DashboardUi *ui, DashboardConfig *config, HaClient *ha,
@@ -334,61 +377,56 @@ bool ui_handle_event(DashboardUi *ui, const SDL_Event *event) {
 void ui_render(DashboardUi *ui) {
 	set_color(ui->renderer, BG);
 	SDL_RenderClear(ui->renderer);
-	SDL_Rect header = { 0, 0, 800, 44 };
-	fill(ui->renderer, header, HEADER);
-	text(ui->renderer, 14, 13, "HOME ASSISTANT", 2, TEXT);
-	const char *status = ha_status(ui->ha);
-	Color status_color = ha_has_error(ui->ha) ? RED : ha_is_ready(ui->ha) ? GREEN : AMBER;
-	text_clipped(ui->renderer, 230, 15, status, 430, 2, status_color);
-	time_t now = time(NULL);
-	struct tm local;
-#ifdef _WIN32
-	localtime_s(&local, &now);
-#else
-	localtime_r(&now, &local);
-#endif
-	char clock[16];
-	strftime(clock, sizeof clock, "%H:%M", &local);
-	text(ui->renderer, 720, 13, clock, 2, TEXT);
-
 	ui->target_count = 0;
-	size_t weather_count = 0;
-	for (size_t i = 0; i < ui->config->card_count; i++) {
-		CardType type = ui->config->cards[i].type;
-		weather_count += type == CARD_WEATHER;
-	}
-	SDL_Rect weather_box = { 12, 56, 378, 146 };
-	SDL_Rect light_box = { 402, 56, 386, 240 };
-	SDL_Rect info_box = { 12, 214, 378, 254 };
-	SDL_Rect media_box = { 402, 308, 386, 160 };
-	if (weather_count) {
-		size_t index = 0;
-		int height = (weather_box.h - 8 * ((int)weather_count - 1)) / (int)weather_count;
-		for (size_t i = 0; i < ui->config->card_count; i++)
-			if (ui->config->cards[i].type == CARD_WEATHER) {
-				SDL_Rect rect = { weather_box.x, weather_box.y + (int)index * (height + 8),
-				                  weather_box.w, height };
-				render_weather(ui, &ui->config->cards[i], rect);
-				index++;
-				if (index == 2)
-					break;
-			}
-	}
-	render_lights(ui, light_box);
-	card_box(ui, info_box);
-	text(ui->renderer, info_box.x + 16, info_box.y + 14, "INFORMATION", 2, MUTED);
-	size_t shown_info = 0;
+
+	SDL_Rect clock = { 16, 16, 378, 130 };
+	render_clock(ui, clock);
+
+	size_t weather_indices[2], weather_count = 0;
 	for (size_t i = 0; i < ui->config->card_count; i++)
-		if (ui->config->cards[i].type == CARD_INFO) {
-			SDL_Rect rect = { info_box.x + 16, info_box.y + 46 + (int)shown_info * 56,
-			                  info_box.w - 32, 48 };
-			render_info(ui, &ui->config->cards[i], rect);
-			shown_info++;
-			if (shown_info == 3)
-				break;
+		if (ui->config->cards[i].type == CARD_WEATHER && weather_count < 2)
+			weather_indices[weather_count++] = i;
+	SDL_Rect weather_area = { 16, 158, 378, 200 };
+	if (!weather_count) {
+		panel(ui, weather_area, BLUE);
+		text_centered(ui->renderer, weather_area, weather_area.y + 88,
+		              "NO WEATHER ENTITY", 2, MUTED);
+	} else {
+		int height = weather_count == 1 ? 200 : 94;
+		for (size_t i = 0; i < weather_count; i++) {
+			SDL_Rect weather = { weather_area.x, weather_area.y + (int)i * 106,
+			                     weather_area.w, height };
+			render_weather(ui, &ui->config->cards[weather_indices[i]], weather);
 		}
-	if (!shown_info)
-		text(ui->renderer, info_box.x + 16, info_box.y + 62, "NO INFORMATION", 3, MUTED);
-	render_media(ui, media_box);
+	}
+
+	SDL_Rect status_panel = { 16, 370, 378, 94 };
+	panel(ui, status_panel, ha_has_error(ui->ha) ? RED : GREEN);
+	text(ui->renderer, status_panel.x + 18, status_panel.y + 16, "HOME ASSISTANT", 2, TEXT);
+	const char *status = ha_status(ui->ha);
+	text_clipped(ui->renderer, status_panel.x + 18, status_panel.y + 48, status,
+	             status_panel.w - 36, 2, ha_has_error(ui->ha) ? RED :
+	             ha_is_ready(ui->ha) ? GREEN : AMBER);
+
+	text(ui->renderer, 410, 18, "HOME CONTROLS", 2, TEXT);
+	size_t control_indices[8], control_count = 0;
+	for (size_t i = 0; i < ui->config->card_count; i++)
+		if (ui->config->cards[i].type != CARD_WEATHER && control_count < 8)
+			control_indices[control_count++] = i;
+	const int tile_width = 120, tile_height = 110, gap_x = 9, gap_y = 10;
+	for (size_t i = 0; i < control_count; i++) {
+		int column = (int)i % 3;
+		int row = (int)i / 3;
+		SDL_Rect tile = { 410 + column * (tile_width + gap_x),
+		                  52 + row * (tile_height + gap_y),
+		                  tile_width, tile_height };
+		render_tile(ui, &ui->config->cards[control_indices[i]],
+		            control_indices[i], tile);
+	}
+	if (!control_count) {
+		SDL_Rect empty = { 410, 52, 378, 230 };
+		panel(ui, empty, BLUE);
+		text_centered(ui->renderer, empty, empty.y + 103, "NO CONTROLS", 3, MUTED);
+	}
 	SDL_RenderPresent(ui->renderer);
 }
