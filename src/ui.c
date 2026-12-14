@@ -2,6 +2,7 @@
 #include "ha.h"
 
 #include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -10,13 +11,13 @@ typedef struct {
 	unsigned char r, g, b, a;
 } Color;
 
-static const Color BG = { 3, 4, 6, 255 };
-static const Color CARD = { 15, 17, 19, 255 };
-static const Color CARD_HOVER = { 30, 34, 38, 255 };
-static const Color BORDER = { 49, 53, 57, 255 };
-static const Color TEXT = { 246, 246, 244, 255 };
-static const Color MUTED = { 157, 162, 168, 255 };
-static const Color BLUE = { 58, 169, 255, 255 };
+static const Color BG = { 8, 10, 14, 255 };
+static const Color CARD = { 22, 26, 31, 255 };
+static const Color CARD_HOVER = { 31, 38, 46, 255 };
+static const Color BORDER = { 56, 63, 71, 255 };
+static const Color TEXT = { 247, 248, 250, 255 };
+static const Color MUTED = { 158, 166, 176, 255 };
+static const Color BLUE = { 72, 169, 255, 255 };
 static const Color GREEN = { 90, 205, 126, 255 };
 static const Color AMBER = { 240, 184, 84, 255 };
 static const Color RED = { 235, 92, 92, 255 };
@@ -58,21 +59,50 @@ static void fill(SDL_Renderer *renderer, SDL_Rect rect, Color color) {
 	SDL_RenderFillRect(renderer, &rect);
 }
 
-static void outline(SDL_Renderer *renderer, SDL_Rect rect, Color color) {
-	set_color(renderer, color);
-	SDL_RenderDrawRect(renderer, &rect);
-}
-
 static void line(SDL_Renderer *renderer, int x1, int y1, int x2, int y2, Color color) {
 	set_color(renderer, color);
 	SDL_RenderDrawLine(renderer, x1, y1, x2, y2);
 }
 
+static void rounded_fill(SDL_Renderer *renderer, SDL_Rect rect, int radius, Color color) {
+	if (radius < 1) {
+		fill(renderer, rect, color);
+		return;
+	}
+	if (radius > rect.w / 2)
+		radius = rect.w / 2;
+	if (radius > rect.h / 2)
+		radius = rect.h / 2;
+	set_color(renderer, color);
+	for (int row = 0; row < rect.h; row++) {
+		int inset = 0;
+		int dy = row < radius ? radius - row - 1 :
+		         row >= rect.h - radius ? row - (rect.h - radius) : -1;
+		if (dy >= 0)
+			inset = radius - (int)(sqrt((double)(radius * radius - dy * dy)) + 0.5);
+		SDL_Rect line_rect = { rect.x + inset, rect.y + row,
+		                       rect.w - inset * 2, 1 };
+		SDL_RenderFillRect(renderer, &line_rect);
+	}
+}
+
+static void rounded_box(SDL_Renderer *renderer, SDL_Rect rect, int radius,
+                        Color surface, Color border) {
+	rounded_fill(renderer, rect, radius, border);
+	SDL_Rect inner = { rect.x + 1, rect.y + 1, rect.w - 2, rect.h - 2 };
+	rounded_fill(renderer, inner, radius > 1 ? radius - 1 : 1, surface);
+}
+
+static void disk(SDL_Renderer *renderer, int center_x, int center_y,
+                 int radius, Color color) {
+	SDL_Rect bounds = { center_x - radius, center_y - radius, radius * 2, radius * 2 };
+	rounded_fill(renderer, bounds, radius, color);
+}
+
 static void panel(DashboardUi *ui, SDL_Rect rect, Color accent) {
-	fill(ui->renderer, rect, CARD);
-	outline(ui->renderer, rect, BORDER);
-	SDL_Rect top = { rect.x + 1, rect.y + 1, rect.w - 2, 3 };
-	fill(ui->renderer, top, accent);
+	rounded_box(ui->renderer, rect, 16, CARD, BORDER);
+	SDL_Rect accent_pill = { rect.x + 16, rect.y + 11, 28, 4 };
+	rounded_fill(ui->renderer, accent_pill, 2, accent);
 }
 
 static void glyph(SDL_Renderer *renderer, int x, int y, char c, int scale, Color color) {
@@ -140,8 +170,7 @@ static bool contains(const SDL_Rect *rect, int x, int y) {
 }
 
 static void render_button(DashboardUi *ui, SDL_Rect rect, const char *label, Color color) {
-	fill(ui->renderer, rect, CARD_HOVER);
-	outline(ui->renderer, rect, color);
+	rounded_box(ui->renderer, rect, 10, CARD_HOVER, color);
 	int width = text_width(label, 2);
 	text(ui->renderer, rect.x + (rect.w - width) / 2, rect.y + (rect.h - 14) / 2,
 	     label, 2, color);
@@ -199,12 +228,12 @@ static void draw_slider(DashboardUi *ui, SDL_Rect rail, double fraction, Color a
 		fraction = 1;
 	SDL_Rect amount = rail;
 	amount.w = (int)(rail.w * fraction);
-	fill(ui->renderer, rail, BORDER);
-	fill(ui->renderer, amount, accent);
-	SDL_Rect knob = { rail.x + amount.w - 6, rail.y - 5, 12, rail.h + 10 };
-	knob.x = knob.x < rail.x - 2 ? rail.x - 2 : knob.x;
-	knob.x = knob.x > rail.x + rail.w - 10 ? rail.x + rail.w - 10 : knob.x;
-	fill(ui->renderer, knob, TEXT);
+	rounded_fill(ui->renderer, rail, rail.h / 2, BORDER);
+	rounded_fill(ui->renderer, amount, rail.h / 2, accent);
+	int center_x = rail.x + amount.w;
+	center_x = center_x < rail.x + 8 ? rail.x + 8 : center_x;
+	center_x = center_x > rail.x + rail.w - 8 ? rail.x + rail.w - 8 : center_x;
+	disk(ui->renderer, center_x, rail.y + rail.h / 2, 8, TEXT);
 }
 
 static const char *display_name(const DashboardCard *card) {
@@ -277,13 +306,14 @@ static void render_tile(DashboardUi *ui, DashboardCard *card, size_t card_index,
 	bool active = card->available && card->type == CARD_LIGHT &&
 	              !strcmp(card->state, "on");
 	Color accent = !card->available ? MUTED : active ? AMBER : BLUE;
-	fill(ui->renderer, rect, active ? CARD_HOVER : CARD);
-	outline(ui->renderer, rect, active ? AMBER : BORDER);
-	SDL_Rect top = { rect.x + 1, rect.y + 1, rect.w - 2, 3 };
-	fill(ui->renderer, top, accent);
+	rounded_box(ui->renderer, rect, 18, active ? CARD_HOVER : CARD,
+	            active ? AMBER : BORDER);
 
 	if (card->type == CARD_LIGHT) {
-		draw_bulb(ui, rect.x + rect.w / 2 - 16, rect.y + 14, accent);
+		int icon_x = rect.x + rect.w / 2;
+		disk(ui->renderer, icon_x, rect.y + 28, 22, accent);
+		disk(ui->renderer, icon_x, rect.y + 28, 19, CARD_HOVER);
+		draw_bulb(ui, icon_x - 16, rect.y + 14, accent);
 		text_centered(ui->renderer, rect, rect.y + 54, display_name(card), 1, TEXT);
 		const char *state = !card->available ? "WAIT" : !strcmp(card->state, "on") ? "ON" : "OFF";
 		text_centered(ui->renderer, rect, rect.y + 76, state, 2, accent);
@@ -302,7 +332,10 @@ static void render_tile(DashboardUi *ui, DashboardCard *card, size_t card_index,
 		return;
 	}
 	if (card->type == CARD_MEDIA_PLAYER) {
-		draw_music_note(ui, rect.x + rect.w / 2 - 20, rect.y + 12, accent);
+		int icon_x = rect.x + rect.w / 2;
+		disk(ui->renderer, icon_x, rect.y + 28, 22, accent);
+		disk(ui->renderer, icon_x, rect.y + 28, 19, CARD_HOVER);
+		draw_music_note(ui, icon_x - 20, rect.y + 12, accent);
 		text_centered(ui->renderer, rect, rect.y + 52, display_name(card), 1, TEXT);
 		int volume = card->volume_level >= 0 ? (int)(card->volume_level * 100 + 0.5) : 0;
 		char state[24];
@@ -351,9 +384,8 @@ static void render_tile(DashboardUi *ui, DashboardCard *card, size_t card_index,
 		Color switch_color = !card->available ? MUTED : on ? GREEN : BORDER;
 		text_centered(ui->renderer, rect, rect.y + 18, display_name(card), 1, TEXT);
 		SDL_Rect track = { rect.x + 28, rect.y + 48, 64, 30 };
-		fill(ui->renderer, track, switch_color);
-		SDL_Rect knob = { rect.x + (on ? 66 : 32), rect.y + 52, 22, 22 };
-		fill(ui->renderer, knob, TEXT);
+		rounded_fill(ui->renderer, track, 15, switch_color);
+		disk(ui->renderer, rect.x + (on ? 77 : 43), rect.y + 63, 11, TEXT);
 		text_centered(ui->renderer, rect, rect.y + 88, on ? "ON" : "OFF", 2, switch_color);
 		add_target(ui, UI_HIT_SWITCH, card_index, rect);
 		return;
@@ -367,6 +399,8 @@ static void render_tile(DashboardUi *ui, DashboardCard *card, size_t card_index,
 		return;
 	}
 
+	SDL_Rect icon_chip = { rect.x + 12, rect.y + 12, 30, 30 };
+	rounded_fill(ui->renderer, icon_chip, 15, CARD_HOVER);
 	text_centered(ui->renderer, rect, rect.y + 19, display_name(card), 1, MUTED);
 	char value[96];
 	snprintf(value, sizeof value, "%s%s%s", card->available ? card->state : "WAIT",

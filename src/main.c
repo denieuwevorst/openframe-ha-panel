@@ -8,7 +8,7 @@
 #include <string.h>
 
 #ifndef OFHA_VERSION
-#define OFHA_VERSION "1.1.1"
+#define OFHA_VERSION "1.2.0"
 #endif
 
 static void usage(const char *program) {
