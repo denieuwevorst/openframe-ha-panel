@@ -1,16 +1,26 @@
-# OpenFrame Home Assistant panel
+# OpenFrame display apps
 
-A native, lightweight Home Assistant WebSocket dashboard for the O2 Joggler /
-OpenFrame 800x480 touchscreen. It is an OpenFrame Sprite app written in C, using
-Sprite's Mesa-free SDL2 stack through Xwayland. It does not use Chromium, Electron,
-WebKit, a browser kiosk, ESPHome, or an ESPHome device emulator.
+Two independent Sprite add-ons for the O2 Joggler/OpenFrame 800x480 touchscreen
+are included:
+
+- **Web Kiosk**: a generic Luakit/WebKitGTK browser for any HTTP or HTTPS URL.
+  It starts fullscreen, retains site cookies and local data, and is the installer
+  described in [Install the generic Web Kiosk](#install-the-generic-web-kiosk).
+- **Native Home Assistant panel**: a separate, optional C application that connects
+  directly to the Home Assistant WebSocket API without a browser runtime.
+
+Neither application is required by the other.
+
+The native panel uses Sprite's Mesa-free SDL2 stack through Xwayland. It does not
+use Chromium, Electron, WebKit, a browser kiosk, ESPHome, or an ESPHome device
+emulator.
 
 Version 1 displays JSON-selected weather, light, information, and media-player
 entities. It subscribes to Home Assistant `state_changed` events, fetches initial
 states, toggles lights, starts/pauses media, and changes media volume. It reconnects
 automatically and shows connection, authentication, and command errors on screen.
 
-## Architecture
+## Native dashboard architecture
 
 ```text
 Home Assistant <==WSS==> libwebsockets --> protocol/model state --> SDL software UI
@@ -30,12 +40,14 @@ Home Assistant <==WSS==> libwebsockets --> protocol/model state --> SDL software
 - `scripts/configure.sh`: installs configuration and token into Sprite's private
   per-app state directory with restrictive permissions.
 - `scripts/package.sh`: creates an i386 installable `ofapp-home-assistant` package.
+- `scripts/install-kiosk.sh`: installs the separate generic Luakit kiosk app.
+- `sprite/openframe-kiosk.app`: the neutral Sprite manifest for that kiosk.
 
 On the target, Sprite supplies SDL2 at `/opt/sprite/lib` and starts the app with
 `SDL_VIDEODRIVER=x11`. The package deliberately does not depend on Debian SDL2, so
 installation cannot pull Mesa onto the OpenFrame.
 
-## Requirements
+## Native dashboard requirements
 
 - Debian Trixie OpenFrame image with `openframe-sprite`
 - O2 Joggler/OpenFrame 1 or another Sprite device at 800x480
@@ -45,7 +57,7 @@ installation cannot pull Mesa onto the OpenFrame.
 Use a valid certificate for `wss://`; certificate verification is intentionally
 enabled. Plain `ws://` is useful only on a trusted local network.
 
-## Configure Home Assistant and the dashboard
+## Configure the native Home Assistant dashboard
 
 1. In Home Assistant, open your user profile, create a **Long-lived access token**,
    and keep it private.
@@ -131,7 +143,55 @@ The build host's `libsdl2-dev` is a build dependency only. `scripts/package.sh`
 removes SDL2 from generated runtime dependencies and requires the Mesa-free
 `openframe-sprite` package instead.
 
-## Install on an OpenFrame
+## Install the generic Web Kiosk
+
+The kiosk targets a Debian Trixie/i386 OpenFrame image with `openframe-sprite`
+already installed. On the target, from a checkout of this repository, run:
+
+```sh
+sudo ./scripts/install-kiosk.sh
+```
+
+The script prompts for an HTTP or HTTPS URL. For unattended installation or to
+replace the configured URL, pass it explicitly:
+
+```sh
+sudo ./scripts/install-kiosk.sh --url https://example.com/display
+```
+
+It validates the i386/Trixie platform and Sprite prerequisite, installs
+`luakit`, CA certificates, fonts, and X11 D-Bus support from Debian, and places
+the launcher, Luakit configuration, and Sprite manifest in their system
+locations. An existing URL and browser profile are preserved on rerun unless a
+new `--url` is supplied. `--no-deps` is available for images whose packages have
+already been provisioned.
+
+Open **Web Kiosk** from Sprite's home screen. To make it the dedicated display,
+touch and hold its tile and select **Open at startup**. The launcher uses the
+app-private Sprite home as its XDG configuration, data, and cache roots, so
+cookies, login sessions, local storage, and site data survive restarts. Sign in
+from the touchscreen when a site requests authentication; no credentials are
+stored in this repository or the URL configuration unless the entered URL itself
+contains them.
+
+Uninstall without deleting login/cookie data:
+
+```sh
+sudo ./scripts/install-kiosk.sh --uninstall
+```
+
+To remove the app and its persistent browser profile:
+
+```sh
+sudo ./scripts/install-kiosk.sh --uninstall --purge
+```
+
+The Debian packages are intentionally retained during uninstall because another
+application may use them. A Home Assistant deployment can use the kiosk with its
+ordinary browser URL (for example, `http://homeassistant.local:8123`), but the
+kiosk itself is not tied to Home Assistant.
+
+## Install the native dashboard on an OpenFrame
 
 Transfer the i386 package to the OpenFrame, then run:
 
@@ -157,8 +217,12 @@ calls are shown in the header and written to the service journal.
 ## Validation limits
 
 Automated checks cover the internal JSON parser, config constraints, HA handshake
-message shapes, service payloads, initial `get_states` results, and
-`state_changed` updates. Actual touchscreen calibration, Xwayland presentation,
-TLS trust, LAN performance, Atom CPU use, and Home Assistant service behavior must
-be validated on an OpenFrame and against the intended HA server. The CI build is a
-compile check, not a substitute for that hardware test.
+message shapes, service payloads, initial `get_states` results,
+`state_changed` updates, Sprite manifests, installer idempotence, URL validation,
+uninstall behavior, and kiosk persistence paths. The kiosk is not started in CI.
+Actual Luakit/WebKitGTK rendering, touchscreen calibration, X11 presentation,
+site-specific input behavior, TLS trust, LAN performance, Atom CPU use, the
+Sprite app startup command, and Sprite's private state-directory mapping must be
+validated on an O2 Joggler. Disabling WebKit compositing is an explicitly
+untested Joggler-specific workaround intended to favor reliable software
+rendering.

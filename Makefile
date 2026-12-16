@@ -9,7 +9,7 @@ LWS_CFLAGS := $(shell $(PKG_CONFIG) --cflags libwebsockets)
 APP_SOURCES := src/main.c src/json.c src/config.c src/model.c src/protocol.c src/ha.c src/ui.c
 TEST_SOURCES := src/json.c src/config.c src/model.c src/protocol.c tests/core_tests.c
 
-.PHONY: all test check install clean package
+.PHONY: all test test-kiosk check install clean package
 
 all: build/openframe-ha-panel
 
@@ -21,11 +21,15 @@ build/core_tests: $(TEST_SOURCES) src/*.h
 	@mkdir -p build
 	$(CC) $(CPPFLAGS) $(CFLAGS) -Isrc $(TEST_SOURCES) -o $@ -lm
 
-test: build/core_tests
+test: build/core_tests test-kiosk
 	./build/core_tests config/dashboard.example.json
+
+test-kiosk:
+	./tests/kiosk_tests.sh
 
 check: test build/openframe-ha-panel
 	./build/openframe-ha-panel --check --config config/dashboard.example.json
+	./scripts/check-manifest.sh
 
 install: all
 	install -Dm755 build/openframe-ha-panel $(DESTDIR)/usr/lib/ofapp-home-assistant/openframe-ha-panel
